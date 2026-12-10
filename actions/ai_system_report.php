@@ -1,14 +1,13 @@
 <?php
 session_start();
 require '../includes/db_connect.php';
-
-// ✨ Same key file the chatbot (process_chat.php) uses - no more hardcoded key in this file
 require_once '../includes/api_config.php';
 
 header('Content-Type: application/json');
 
-// 🔒 Security: Only the Super Admin can run this
+// Security: Only the Super Admin can run this
 if (!isset($_SESSION['logged_in']) || $_SESSION['role'] !== 'Super_Admin') {
+    http_response_code(403);
     echo json_encode(['success' => false, 'error' => 'Unauthorized access.']);
     exit;
 }
@@ -16,44 +15,200 @@ if (!isset($_SESSION['logged_in']) || $_SESSION['role'] !== 'Super_Admin') {
 // Release the session lock - nothing below writes to the session
 session_write_close();
 
-try {
-    // 📊 STEP 1: Gather Live System Metrics
-    $stats = [];
-    $stats['total_users'] = $pdo->query("SELECT COUNT(*) FROM users")->fetchColumn();
-    $stats['total_students'] = $pdo->query("SELECT COUNT(*) FROM users WHERE Role = 'Student'")->fetchColumn();
-    $stats['total_applications'] = $pdo->query("SELECT COUNT(*) FROM application")->fetchColumn();
-    // The chatbot treats 'Submitted' and 'Under Review' as in-progress, so count those as pending too
-    $stats['pending_apps'] = $pdo->query("SELECT COUNT(*) FROM application WHERE Status IN ('Pending', 'Submitted', 'Under Review')")->fetchColumn();
-    $stats['approved_apps'] = $pdo->query("SELECT COUNT(*) FROM application WHERE Status = 'Approved'")->fetchColumn();
-    $stats['active_scholarships'] = $pdo->query("SELECT COUNT(*) FROM scholarship WHERE Status = 'Active'")->fetchColumn();
+function scalarQuery(PDO $pdo, string $sql, $default = 0) {
+    try {
+        $val = $pdo->query($sql)->fetchColumn();
+        return ($val !== false && $val !== null) ? $val : $default;
+    } catch (PDOException $e) {
+        return $default;
+    }
+}
 
-    // 🧠 STEP 2: Setup Gemini API (same key and model as the chatbot)
+try {
+    // =========================================================================
+    // STEP 1: Gather Comprehensive Live System Analysis Metrics
+    // =========================================================================
+    $stats = [];
+
+    // 1. Academic Term
+    $active_term = null;
+    try {
+        $active_term = $pdo->query("SELECT TermName, Semester, SchoolYear, StartDate, RenewalDeadline FROM academic_terms WHERE Status = 'Active' LIMIT 1")->fetch(PDO::FETCH_ASSOC) ?: null;
+    } catch (PDOException $e) { $active_term = null; }
+    $stats['active_term'] = $active_term ? ($active_term['TermName'] . ($active_term['RenewalDeadline'] ? " (Renewal Deadline: {$active_term['RenewalDeadline']})" : '')) : 'None set';
+
+    // 2. Users & Roles
+    $stats['total_users']       = (int) scalarQuery($pdo, "SELECT COUNT(*) FROM users");
+    $stats['total_students']    = (int) scalarQuery($pdo, "SELECT COUNT(*) FROM users WHERE Role = 'Student'");
+    $stats['internal_admins']   = (int) scalarQuery($pdo, "SELECT COUNT(*) FROM users WHERE Role = 'Internal_Admin'");
+    $stats['external_admins']   = (int) scalarQuery($pdo, "SELECT COUNT(*) FROM users WHERE Role = 'External_Admin'");
+    $stats['super_admins']      = (int) scalarQuery($pdo, "SELECT COUNT(*) FROM users WHERE Role = 'Super_Admin'");
+    $stats['profile_requests']  = (int) scalarQuery($pdo, "SELECT COUNT(*) FROM profile_change_requests WHERE Status = 'Pending'");
+
+    // 3. Application Pipeline Breakdown
+    $stats['total_applications'] = (int) scalarQuery($pdo, "SELECT COUNT(*) FROM application");
+    $stats['pending_apps']       = (int) scalarQuery($pdo, "SELECT COUNT(*) FROM application WHERE Status IN ('Pending', 'Submitted', 'Under Review', 'Under_Review')");
+    $stats['shortlisted_apps']   = (int) scalarQuery($pdo, "SELECT COUNT(*) FROM application WHERE Status IN ('Shortlisted', 'Scored')");
+    $stats['approved_apps']      = (int) scalarQuery($pdo, "SELECT COUNT(*) FROM application WHERE Status = 'Approved'");
+    $stats['waitlisted_apps']    = (int) scalarQuery($pdo, "SELECT COUNT(*) FROM application WHERE Status IN ('Waitlisted', 'Waitlist Offered')");
+    $stats['rejected_apps']      = (int) scalarQuery($pdo, "SELECT COUNT(*) FROM application WHERE Status IN ('Rejected', 'Disqualified')");
+    $stats['resubmission_apps']  = (int) scalarQuery($pdo, "SELECT COUNT(*) FROM application WHERE Status = 'For Resubmission'");
+
+    $decided = $stats['approved_apps'] + $stats['rejected_apps'];
+    $stats['approval_rate_pct'] = $decided > 0 ? round(($stats['approved_apps'] / $decided) * 100, 1) : 0.0;
+    $stats['backlog_ratio_pct'] = $stats['total_applications'] > 0 ? round(($stats['pending_apps'] / $stats['total_applications']) * 100, 1) : 0.0;
+
+    // 4. Scholarships & Slot Capacity
+    $stats['active_scholarships'] = (int) scalarQuery($pdo, "SELECT COUNT(*) FROM scholarship WHERE Status = 'Active'");
+    $stats['total_slots']         = (int) scalarQuery($pdo, "SELECT COALESCE(SUM(NumberOfSlots), 0) FROM scholarship WHERE Status = 'Active' AND NumberOfSlots IS NOT NULL AND NumberOfSlots > 0");
+    $stats['closing_soon']        = (int) scalarQuery($pdo, "SELECT COUNT(*) FROM scholarship WHERE Status = 'Active' AND Deadline BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 14 DAY)");
+
+    $slot_rows = [];
+    try {
+        $slot_rows = $pdo->query("
+            SELECT s.Name, s.NumberOfSlots,
+                   COUNT(a.ApplicationID) AS total_apps,
+                   SUM(a.Status = 'Approved') AS approved_cnt,
+                   SUM(a.Status IN ('Pending', 'Submitted', 'Under Review', 'Under_Review')) AS pending_cnt
+            FROM scholarship s
+            LEFT JOIN application a ON a.ScholarshipID = s.ScholarshipID
+            WHERE s.Status = 'Active'
+            GROUP BY s.ScholarshipID
+            ORDER BY total_apps DESC
+        ")->fetchAll(PDO::FETCH_ASSOC);
+    } catch (PDOException $e) { $slot_rows = []; }
+
+    $full_scholarships = 0;
+    $filled_limited_slots = 0;
+    foreach ($slot_rows as $sr) {
+        $cap = (int) ($sr['NumberOfSlots'] ?? 0);
+        $app = (int) ($sr['approved_cnt'] ?? 0);
+        if ($cap > 0) {
+            $filled_limited_slots += min($app, $cap);
+            if ($app >= $cap) {
+                $full_scholarships++;
+            }
+        }
+    }
+    $stats['full_scholarships'] = $full_scholarships;
+    $stats['slot_utilization_pct'] = $stats['total_slots'] > 0
+        ? round(($filled_limited_slots / $stats['total_slots']) * 100, 1)
+        : 0.0;
+
+    $top_demanded = array_slice($slot_rows, 0, 4);
+    $top_demand_lines = [];
+    foreach ($top_demanded as $td) {
+        $capTxt = ((int) ($td['NumberOfSlots'] ?? 0) > 0) ? "{$td['approved_cnt']}/{$td['NumberOfSlots']} slots filled" : "{$td['approved_cnt']} approved";
+        $top_demand_lines[] = "{$td['Name']}: {$td['total_apps']} apps ({$capTxt}, {$td['pending_cnt']} pending)";
+    }
+    $top_demand_summary = $top_demand_lines ? implode('; ', $top_demand_lines) : 'No active application demand data';
+
+    // 5. Appeals & Waitlist Queues
+    $stats['open_appeals']     = (int) scalarQuery($pdo, "SELECT COUNT(*) FROM application_appeals WHERE Status IN ('Submitted', 'Under Review')");
+    $stats['resolved_appeals'] = (int) scalarQuery($pdo, "SELECT COUNT(*) FROM application_appeals WHERE Status IN ('Upheld', 'Denied')");
+    $stats['active_waitlist']  = (int) scalarQuery($pdo, "SELECT COUNT(*) FROM application_waitlist WHERE Status IN ('Waitlisted', 'Offered')");
+    $stats['waitlist_offered'] = (int) scalarQuery($pdo, "SELECT COUNT(*) FROM application_waitlist WHERE Status = 'Offered'");
+
+    // 6. Documents, Security & Malware Scanning
+    $stats['unverified_docs']  = (int) scalarQuery($pdo, "SELECT COUNT(*) FROM submitted_document WHERE VerificationStatus = 'Pending' OR VerificationStatus IS NULL");
+    $stats['verified_docs']    = (int) scalarQuery($pdo, "SELECT COUNT(*) FROM submitted_document WHERE VerificationStatus = 'Verified'");
+    $stats['rejected_docs']    = (int) scalarQuery($pdo, "SELECT COUNT(*) FROM submitted_document WHERE VerificationStatus = 'Rejected'");
+    $stats['clean_scans']      = (int) scalarQuery($pdo, "SELECT COUNT(*) FROM submitted_document WHERE MalwareScanStatus = 'Clean'");
+    $stats['legacy_scans']     = (int) scalarQuery($pdo, "SELECT COUNT(*) FROM submitted_document WHERE MalwareScanStatus = 'LegacyUnchecked'");
+
+    // 7. Benefits Disbursement
+    $stats['benefit_releases_cnt'] = (int) scalarQuery($pdo, "SELECT COUNT(*) FROM benefit_releases");
+    $stats['benefit_total_php']    = (float) scalarQuery($pdo, "SELECT COALESCE(SUM(Amount), 0) FROM benefit_releases", 0.0);
+
+    // 8. Governance, Backups, Audit Activity & AI Budget Efficiency
+    $stats['total_audit_logs']  = (int) scalarQuery($pdo, "SELECT COUNT(*) FROM audit_log");
+    $stats['audit_logs_7d']     = (int) scalarQuery($pdo, "SELECT COUNT(*) FROM audit_log WHERE ActionDate >= NOW() - INTERVAL 7 DAY");
+    $stats['available_backups'] = (int) scalarQuery($pdo, "SELECT COUNT(*) FROM backup_records WHERE Status = 'Available'");
+    $last_backup_raw            = scalarQuery($pdo, "SELECT MAX(CreatedAt) FROM backup_records WHERE Status = 'Available'", null);
+    $stats['last_backup']       = $last_backup_raw ? date('M j, Y g:i A', strtotime((string) $last_backup_raw)) : 'No verified backup recorded';
+    $stats['ai_cache_entries']  = (int) scalarQuery($pdo, "SELECT COUNT(*) FROM chatbot_response_cache");
+    $stats['ai_cache_hits']     = (int) scalarQuery($pdo, "SELECT COALESCE(SUM(HitCount), 0) FROM chatbot_response_cache");
+
+    // Determine overall health indicator for UI badge
+    $health_status = 'Healthy';
+    if ($stats['backlog_ratio_pct'] >= 35 || $stats['unverified_docs'] >= 50 || $stats['available_backups'] === 0) {
+        $health_status = 'Needs Attention';
+    } elseif ($stats['open_appeals'] > 0 || $stats['pending_apps'] > 25 || $stats['resubmission_apps'] > 0) {
+        $health_status = 'Operational (Action Items)';
+    }
+
+    // =========================================================================
+    // STEP 2: Build Detailed System Analysis Prompt for Gemini
+    // =========================================================================
     $api_key = trim(GEMINI_API_KEY);
     $model = "gemini-3.5-flash";
 
     if ($api_key === '') {
-        echo json_encode(['success' => false, 'error' => 'GEMINI_API_KEY is empty. Check includes/api_config.php.']);
+        echo json_encode(['success' => false, 'error' => 'GEMINI_API_KEY is empty. Check .env / includes/api_config.php.']);
         exit;
     }
 
-    $prompt = "You are the Executive AI Analyst for the ScholarLink Scholarship System.
-    Analyze this live database data:
-    - Total Users: {$stats['total_users']} ({$stats['total_students']} are Students)
-    - Active Scholarships: {$stats['active_scholarships']}
-    - Total Applications: {$stats['total_applications']}
-    - Pending Review: {$stats['pending_apps']}
-    - Approved: {$stats['approved_apps']}
+    $disbursed_fmt = number_format($stats['benefit_total_php'], 2);
 
-    Write a short, highly professional 2-paragraph executive summary for the Super Admin.
-    Paragraph 1: 'System Health & Engagement' - Summarize the current user load and application volume.
-    Paragraph 2: 'Strategic Recommendations' - Give 1 actionable tip based on the numbers.
-    Do NOT use markdown bolding (**). Keep it strictly under 5 sentences total.";
+    $prompt = "You are the Senior Systems & Operations Analyst for TAU ScholarLink (Tarlac Agricultural University's Scholarship Management System).
+Perform a thorough, executive-grade SYSTEM ANALYSIS based strictly on these live database telemetry figures (do NOT invent any numbers):
+
+[PLATFORM & USERS]
+- Active Academic Term: {$stats['active_term']}
+- Total Users: {$stats['total_users']} (Students: {$stats['total_students']}, Internal Admins: {$stats['internal_admins']}, External Sponsors: {$stats['external_admins']}, Super Admins: {$stats['super_admins']})
+- Pending Profile Change Requests: {$stats['profile_requests']}
+
+[APPLICATION FUNNEL & THROUGHPUT]
+- Total Applications: {$stats['total_applications']}
+- Pending / Under Review Backlog: {$stats['pending_apps']} ({$stats['backlog_ratio_pct']}% of total volume)
+- Shortlisted / Scored: {$stats['shortlisted_apps']}
+- Approved Scholars: {$stats['approved_apps']} (Approval Rate among decided apps: {$stats['approval_rate_pct']}%)
+- Waitlisted / Waitlist Offered: {$stats['waitlisted_apps']}
+- For Resubmission: {$stats['resubmission_apps']}
+- Rejected / Disqualified: {$stats['rejected_apps']}
+
+[SCHOLARSHIP CAPACITY, APPEALS & WAITLIST]
+- Active Scholarships: {$stats['active_scholarships']} (Closing within 14 days: {$stats['closing_soon']})
+- Slot Capacity Utilization: {$stats['slot_utilization_pct']}% across {$stats['total_slots']} capped slots ({$stats['full_scholarships']} scholarship(s) currently at full capacity)
+- Highest-Demand Programs: {$top_demand_summary}
+- Appeals Queue: {$stats['open_appeals']} open appeal(s) awaiting decision ({$stats['resolved_appeals']} resolved)
+- Ranked Waitlist Queue: {$stats['active_waitlist']} active candidate(s) ({$stats['waitlist_offered']} with pending slot offers)
+
+[DOCUMENTS, DISBURSEMENTS, SECURITY & OPERATIONS]
+- Submitted Documents: {$stats['verified_docs']} verified, {$stats['unverified_docs']} pending verification, {$stats['rejected_docs']} rejected
+- Upload Malware Scanning: {$stats['clean_scans']} scanned clean, {$stats['legacy_scans']} legacy/unchecked
+- Benefit Releases: {$stats['benefit_releases_cnt']} release(s) totaling PHP {$disbursed_fmt}
+- Governance & Backups: {$stats['total_audit_logs']} total audit logs ({$stats['audit_logs_7d']} in the last 7 days), {$stats['available_backups']} available encrypted backup(s), latest backup: {$stats['last_backup']}
+- ISKO Chatbot Cost Optimization: {$stats['ai_cache_entries']} cached knowledge entries with {$stats['ai_cache_hits']} zero-API cache hit(s)
+
+Write a comprehensive, structured SYSTEM ANALYSIS REPORT for the Super Admin using EXACTLY these 5 section headings (keep the exact numbering and titles, plain text only, NO markdown asterisks ** or # symbols):
+
+1. EXECUTIVE SYSTEM HEALTH & LOAD SUMMARY
+(2-3 sentences evaluating overall system health, active term readiness, user-to-admin workload ratio, and platform throughput.)
+
+2. APPLICATION PIPELINE & BOTTLENECK ANALYSIS
+(3-4 bullet points starting with '- ' analyzing the pending review backlog, approval rate, resubmission/unverified document bottlenecks, and concrete workflow throughput findings.)
+
+3. CAPACITY, WAITLIST & APPEALS ASSESSMENT
+(3-4 bullet points starting with '- ' analyzing scholarship slot utilization, top oversubscribed programs, waitlist readiness, and open appeals risk.)
+
+4. SECURITY, COMPLIANCE & OPERATIONAL POSTURE
+(2-3 bullet points starting with '- ' evaluating audit trail activity, encrypted backup freshness, document verification/malware scan posture, benefit tracking, and AI cache efficiency.)
+
+5. PRIORITIZED ACTION PLAN
+(Exactly 4 concrete, data-driven action items numbered 1. to 4., each prefixed with [HIGH], [MEDIUM], or [OPTIMIZE], telling the Super Admin and OSSD team exactly what to do next based on the live numbers.)";
 
     $payload = [
-        "contents" => [ [ "parts" => [ [ "text" => $prompt ] ] ] ]
+        "contents" => [["parts" => [["text" => $prompt]]]],
+        "generationConfig" => [
+            "temperature" => 0.35,
+            "maxOutputTokens" => 1200,
+        ],
     ];
 
-    // 🚀 STEP 3: Send to Google (same cURL method as process_chat.php)
+    // =========================================================================
+    // STEP 3: Send to Gemini API
+    // =========================================================================
     $ch = curl_init("https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent");
     curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json', 'X-goog-api-key: ' . $api_key]);
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
@@ -76,7 +231,6 @@ try {
 
     $result = json_decode($response, true);
 
-    // If Google returns an error (bad key, quota exceeded, etc.), show it on the dashboard
     if (isset($result['error'])) {
         echo json_encode(['success' => false, 'error' => "Google API Error: " . $result['error']['message']]);
         exit;
@@ -85,14 +239,24 @@ try {
     $ai_reply = $result['candidates'][0]['content']['parts'][0]['text'] ?? null;
 
     if ($ai_reply) {
-        $ai_reply = trim(str_replace(["\r", "*", "\""], '', $ai_reply));
-        echo json_encode(['success' => true, 'report' => $ai_reply]);
+        $ai_reply = trim(str_replace(["\r", "**", "###", "##"], '', $ai_reply));
+        echo json_encode([
+            'success'       => true,
+            'report'        => $ai_reply,
+            'health_status' => $health_status,
+            'generated_at'  => date('M j, Y • g:i A'),
+            'metrics'       => [
+                'approval_rate'    => $stats['approval_rate_pct'] . '%',
+                'slot_utilization' => $stats['slot_utilization_pct'] . '%',
+                'pending_backlog'  => $stats['pending_apps'],
+                'appeals_waitlist' => $stats['open_appeals'] . ' / ' . $stats['active_waitlist'],
+                'unverified_docs'  => $stats['unverified_docs'],
+                'last_backup'      => $stats['last_backup'],
+            ],
+        ]);
     } else {
-        // Failed without a standard error: print the raw response so it can be debugged
-        echo json_encode(['success' => false, 'error' => "Unexpected API Response. Raw Data: " . print_r($result, true)]);
+        echo json_encode(['success' => false, 'error' => "Unexpected API Response."]);
     }
-
 } catch (Exception $e) {
     echo json_encode(['success' => false, 'error' => 'Database error: ' . $e->getMessage()]);
 }
-?>

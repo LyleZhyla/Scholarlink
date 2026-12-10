@@ -82,8 +82,18 @@ try {
             </button>
         </div>
 
-        <div id="aiReportContainer" class="relative z-10 bg-white/5 rounded-2xl p-6 border border-white/10 hidden">
-            <p id="aiReportText" class="text-slate-300 text-sm lg:text-base leading-relaxed whitespace-pre-wrap font-medium"></p>
+        <div id="aiReportContainer" class="relative z-10 bg-slate-950/60 rounded-2xl p-6 lg:p-7 border border-white/10 hidden space-y-5">
+            <div id="aiReportHeader" class="hidden flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/10">
+                <div class="flex items-center gap-2.5">
+                    <span id="aiHealthBadge" class="px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-widest bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">System Healthy</span>
+                    <span class="text-xs font-bold text-slate-400 uppercase tracking-widest">Full System Analysis</span>
+                </div>
+                <span id="aiGeneratedAt" class="text-[11px] font-bold text-slate-400"></span>
+            </div>
+
+            <div id="aiMetricsStrip" class="hidden grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3"></div>
+
+            <div id="aiReportText" class="text-slate-200 text-sm lg:text-[15px] leading-relaxed font-medium space-y-4"></div>
         </div>
     </div>
     
@@ -311,21 +321,98 @@ try {
 
     document.addEventListener('DOMContentLoaded', renderPagination);
 
-    // AI REPORT LOGIC
+    // AI SYSTEM ANALYSIS REPORT LOGIC
+    function escapeAnalystHtml(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function formatSystemAnalysisReport(rawText) {
+        const lines = String(rawText || '').split('\n');
+        let html = '';
+        let inList = false;
+
+        const closeList = () => {
+            if (inList) {
+                html += '</ul>';
+                inList = false;
+            }
+        };
+
+        const decorateTags = (text) => {
+            let safe = escapeAnalystHtml(text);
+            safe = safe.replace(/\[HIGH\]/g, '<span class="inline-block px-2 py-0.5 mr-1.5 rounded-md bg-rose-500/20 text-rose-300 border border-rose-400/30 text-[10px] font-black tracking-wider align-middle">HIGH</span>');
+            safe = safe.replace(/\[MEDIUM\]/g, '<span class="inline-block px-2 py-0.5 mr-1.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-400/30 text-[10px] font-black tracking-wider align-middle">MEDIUM</span>');
+            safe = safe.replace(/\[OPTIMIZE\]/g, '<span class="inline-block px-2 py-0.5 mr-1.5 rounded-md bg-sky-500/20 text-sky-300 border border-sky-400/30 text-[10px] font-black tracking-wider align-middle">OPTIMIZE</span>');
+            return safe;
+        };
+
+        for (const rawLine of lines) {
+            const line = rawLine.trim();
+            if (!line) {
+                closeList();
+                continue;
+            }
+
+            // Section headings like "1. EXECUTIVE SYSTEM HEALTH & LOAD SUMMARY"
+            if (/^[1-5]\.\s+[A-Z0-9\s,&\/\-]+$/.test(line)) {
+                closeList();
+                html += `<div class="pt-3 first:pt-0 border-t first:border-t-0 border-white/10">
+                    <h4 class="text-xs lg:text-[13px] font-black uppercase tracking-widest text-blue-300 mb-2">${escapeAnalystHtml(line)}</h4>
+                </div>`;
+                continue;
+            }
+
+            // Bullet points "- ..."
+            if (/^[-•]\s+/.test(line)) {
+                if (!inList) {
+                    html += '<ul class="space-y-2 pl-1">';
+                    inList = true;
+                }
+                const itemText = line.replace(/^[-•]\s+/, '');
+                html += `<li class="flex items-start gap-2.5 text-slate-200"><span class="text-blue-400 font-black mt-0.5">▸</span><span>${decorateTags(itemText)}</span></li>`;
+                continue;
+            }
+
+            // Numbered action items "1. [HIGH] ..."
+            if (/^[1-9]\.\s+/.test(line)) {
+                closeList();
+                html += `<div class="bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-slate-100 leading-relaxed">${decorateTags(line)}</div>`;
+                continue;
+            }
+
+            closeList();
+            html += `<p class="text-slate-200 leading-relaxed">${decorateTags(line)}</p>`;
+        }
+
+        closeList();
+        return html;
+    }
+
     async function generateAIReport() {
         const btn = document.getElementById('generateReportBtn');
         const icon = document.getElementById('btnIcon');
         const text = document.getElementById('btnText');
         const container = document.getElementById('aiReportContainer');
+        const header = document.getElementById('aiReportHeader');
+        const badge = document.getElementById('aiHealthBadge');
+        const generatedAt = document.getElementById('aiGeneratedAt');
+        const metricsStrip = document.getElementById('aiMetricsStrip');
         const reportText = document.getElementById('aiReportText');
 
         // Loading State
         btn.classList.add('opacity-75', 'cursor-wait');
         icon.classList.add('animate-spin');
         icon.innerText = "⏳";
-        text.innerText = "Analyzing Database...";
+        text.innerText = "Analyzing System...";
         container.classList.remove('hidden');
-        reportText.innerHTML = "<span class='text-slate-400 animate-pulse'>Running predictive analysis on user and application data...</span>";
+        header.classList.add('hidden');
+        metricsStrip.classList.add('hidden');
+        reportText.innerHTML = "<span class='text-slate-400 animate-pulse'>Running full system analysis across users, application funnel, slot capacity, appeals, waitlist, documents, and backups...</span>";
 
         try {
             const response = await fetch('../actions/ai_system_report.php');
@@ -334,7 +421,39 @@ try {
             icon.classList.remove('animate-spin');
 
             if (data.success) {
-                reportText.innerText = data.report;
+                if (data.health_status) {
+                    badge.innerText = data.health_status;
+                    badge.className = 'px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-widest border ' + (
+                        data.health_status === 'Needs Attention'
+                            ? 'bg-rose-500/20 text-rose-300 border-rose-400/30'
+                            : (data.health_status.includes('Action')
+                                ? 'bg-amber-500/20 text-amber-300 border-amber-400/30'
+                                : 'bg-emerald-500/20 text-emerald-300 border-emerald-400/30')
+                    );
+                    generatedAt.innerText = data.generated_at ? ('Snapshot: ' + data.generated_at) : '';
+                    header.classList.remove('hidden');
+                }
+
+                if (data.metrics) {
+                    const m = data.metrics;
+                    const kpis = [
+                        { label: 'Approval Rate', val: m.approval_rate, tone: 'text-emerald-300' },
+                        { label: 'Slot Utilization', val: m.slot_utilization, tone: 'text-blue-300' },
+                        { label: 'Review Backlog', val: m.pending_backlog, tone: 'text-amber-300' },
+                        { label: 'Appeals / Waitlist', val: m.appeals_waitlist, tone: 'text-purple-300' },
+                        { label: 'Unverified Docs', val: m.unverified_docs, tone: 'text-rose-300' },
+                        { label: 'Latest Backup', val: m.last_backup, tone: 'text-slate-200 text-xs' },
+                    ];
+                    metricsStrip.innerHTML = kpis.map(k => `
+                        <div class="bg-white/5 border border-white/10 rounded-xl px-3.5 py-2.5">
+                            <p class="text-[10px] font-black uppercase tracking-widest text-slate-400">${escapeAnalystHtml(k.label)}</p>
+                            <p class="font-black text-base mt-1 ${k.tone} truncate" title="${escapeAnalystHtml(k.val)}">${escapeAnalystHtml(k.val)}</p>
+                        </div>
+                    `).join('');
+                    metricsStrip.classList.remove('hidden');
+                }
+
+                reportText.innerHTML = formatSystemAnalysisReport(data.report);
                 icon.innerText = "✅";
                 text.innerText = "Report Updated";
             } else {
