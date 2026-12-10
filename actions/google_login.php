@@ -27,7 +27,20 @@ $client->setPrompt('select_account');
 
 // 1. KUNG WALA PANG 'code', I-REDIRECT ANG STUDENT SA GOOGLE
 if (!isset($_GET['code'])) {
+    $state = bin2hex(random_bytes(24));
+    $_SESSION['google_oauth_state'] = $state;
+    $client->setState($state);
     header("Location: " . $client->createAuthUrl());
+    exit;
+}
+
+// Validate OAuth state token to prevent Login CSRF
+$expected_state = $_SESSION['google_oauth_state'] ?? '';
+$returned_state = (string) ($_GET['state'] ?? '');
+unset($_SESSION['google_oauth_state']);
+if ($expected_state === '' || !hash_equals($expected_state, $returned_state)) {
+    $_SESSION['error'] = "Invalid or expired Google sign-in session. Please try again.";
+    header("Location: ../student_login.php");
     exit;
 }
 
@@ -78,17 +91,18 @@ try {
         $user = $stmt->fetch(PDO::FETCH_ASSOC);
 
         if ($user) {
-            // Existing user, log them in immediately
-            $_SESSION['logged_in'] = true;
-            $_SESSION['user_id'] = $user['UserID'];
-            $_SESSION['role'] = $user['Role'];
-            
+            if ($blocked = accountArchivedMessage($user)) {
+                logAudit($pdo, $user['UserID'], 'Login Denied', $user['FirstName'] . ' ' . $user['LastName'] . ' tried to sign in with Google, but the account is archived');
+                $_SESSION['error'] = $blocked;
+                header("Location: ../student_login.php");
+                exit;
+            }
             // I-update ang Google ID kung wala pa sa database
             if (empty($user['GoogleID'])) {
                 $update = $pdo->prepare("UPDATE users SET GoogleID = ? WHERE UserID = ?");
                 $update->execute([$google_id, $user['UserID']]);
             }
-            
+            completeLogin($pdo, $user, 'Student Portal', ' (Google)');
             header("Location: ../student/dashboard.php");
             exit;
         } else {

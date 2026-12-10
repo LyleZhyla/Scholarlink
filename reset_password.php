@@ -10,7 +10,7 @@ if ($token) {
     // Debug: Tingnan natin kung ano ang nakukuha mula sa URL
     // echo "Token from URL: " . htmlspecialchars($token) . "<br>";
 
-    $stmt = $pdo->prepare("SELECT UserID,Role,AccountStatus,ProviderAccessStatus,ProviderAccessUntil FROM Users WHERE ResetToken = :token AND ResetTokenExpire > NOW()");
+    $stmt = $pdo->prepare("SELECT UserID,Role,AccountStatus,ProviderAccessStatus,ProviderAccessUntil FROM users WHERE ResetToken = :token AND ResetTokenExpire > NOW()");
     $stmt->execute(['token' => $token]);
     $user = $stmt->fetch();
 

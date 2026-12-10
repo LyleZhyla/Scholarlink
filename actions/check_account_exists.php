@@ -3,6 +3,12 @@ session_start();
 header('Content-Type: application/json');
 require '../includes/db_connect.php';
 
+if (!rateLimitAllowed($pdo, 'AccountCheck', 'check', 30, 600)) {
+    http_response_code(429);
+    echo json_encode(['exists' => false, 'error' => 'Too many checks. Please wait a moment.']);
+    exit();
+}
+
 $email = trim($_POST['email'] ?? '');
 $student_number = trim($_POST['student_number'] ?? '');
 

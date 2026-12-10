@@ -1,4 +1,11 @@
 <?php
+if (PHP_SAPI !== 'cli') {
+    session_start();
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST' || empty($_SESSION['logged_in']) || ($_SESSION['role'] ?? '') !== 'Super_Admin') {
+        http_response_code(403);
+        exit('Forbidden');
+    }
+}
 ignore_user_abort(true);set_time_limit(0);ini_set('memory_limit','512M');
 require __DIR__.'/../includes/db_connect.php';require_once __DIR__.'/../includes/disaster_recovery.php';
 try{

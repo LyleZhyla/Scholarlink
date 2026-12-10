@@ -29,7 +29,7 @@ if (!$view_user_id) {
 
 try {
     // Single query to fetch everything from the Users table
-    $stmt = $pdo->prepare("SELECT * FROM Users WHERE UserID = :uid");
+    $stmt = $pdo->prepare("SELECT * FROM users WHERE UserID = :uid AND Role = 'Student'");
     $stmt->execute(['uid' => $view_user_id]);
     $student = $stmt->fetch();
 

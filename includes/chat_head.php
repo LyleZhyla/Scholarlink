@@ -214,7 +214,7 @@ if ($chat_role === 'Student') {
                 
                 data.forEach(msg => {
                     const isMe = (msg.SenderID == myUserId);
-                    const safeText = msg.MessageText.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+                    const safeText = String(msg.MessageText ?? '').replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
                     const timeStr = formatTime(msg.CreatedAt);
                     const seenStr = msg.IsRead == 1 ? '<span class="text-blue-500">✓ Seen</span>' : '✓ Sent';
                     
@@ -227,10 +227,11 @@ if ($chat_role === 'Student') {
                                 ${safeText}
                             </div>
                             <div class="flex items-center justify-end gap-2 mt-1 px-1">
-                                <button onclick="startEdit(${msg.MessageID}, \`${safeText.replace(/`/g, '\\`')}\`)" class="text-[9px] text-slate-400 hover:text-blue-600 font-bold opacity-0 group-hover:opacity-100 transition-opacity">Edit</button>
+                                <button type="button" class="edit-msg-btn text-[9px] text-slate-400 hover:text-blue-600 font-bold opacity-0 group-hover:opacity-100 transition-opacity">Edit</button>
                                 <span class="text-[9px] text-slate-400 font-bold">${timeStr} • ${seenStr}</span>
                             </div>
                         `;
+                        wrapper.querySelector('.edit-msg-btn').addEventListener('click', () => startEdit(msg.MessageID, String(msg.MessageText ?? '')));
                     } else {
                         wrapper.className = 'flex flex-col items-start mb-2 w-full';
                         wrapper.innerHTML = `
@@ -301,7 +302,7 @@ if ($chat_role === 'Student') {
                 
                 data.forEach(msg => {
                     const isMe = (msg.SenderID == myUserId);
-                    const safeText = msg.MessageText.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+                    const safeText = String(msg.MessageText ?? '').replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
                     const timeStr = formatTime(msg.CreatedAt);
                     const seenStr = msg.IsRead == 1 ? '<span class="text-blue-500">✓ Seen</span>' : '✓ Sent';
 
@@ -314,10 +315,11 @@ if ($chat_role === 'Student') {
                                 ${safeText}
                             </div>
                             <div class="flex items-center justify-end gap-2 mt-1 px-1">
-                                <button onclick="startEdit(${msg.MessageID}, \`${safeText.replace(/`/g, '\\`')}\`)" class="text-[9px] text-slate-400 hover:text-blue-600 font-bold opacity-0 group-hover:opacity-100 transition-opacity">Edit</button>
+                                <button type="button" class="edit-msg-btn text-[9px] text-slate-400 hover:text-blue-600 font-bold opacity-0 group-hover:opacity-100 transition-opacity">Edit</button>
                                 <span class="text-[9px] text-slate-400 font-bold">${timeStr} • ${seenStr}</span>
                             </div>
                         `;
+                        wrapper.querySelector('.edit-msg-btn').addEventListener('click', () => startEdit(msg.MessageID, String(msg.MessageText ?? '')));
                     } else {
                         wrapper.className = 'flex flex-col items-start mb-2 w-full';
                         wrapper.innerHTML = `

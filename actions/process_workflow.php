@@ -62,7 +62,11 @@ try {
             $waitlisted = waitlistIfScholarshipFull($pdo, (int) $task['ApplicationID'], $userId);
             $nextStatus = $waitlisted ? null : 'Approved';
         }
-        if ($nextStatus) $pdo->prepare('UPDATE application SET Status = ?, LastSavedAt = NOW() WHERE ApplicationID = ?')->execute([$nextStatus, $task['ApplicationID']]);
+        if ($nextStatus === 'Approved') {
+            $pdo->prepare('UPDATE application SET Status = ?, DecisionAt = NOW(), AppealDeadline = NULL, LastSavedAt = NOW() WHERE ApplicationID = ?')->execute([$nextStatus, $task['ApplicationID']]);
+        } elseif ($nextStatus) {
+            $pdo->prepare('UPDATE application SET Status = ?, LastSavedAt = NOW() WHERE ApplicationID = ?')->execute([$nextStatus, $task['ApplicationID']]);
+        }
         $pdo->prepare("UPDATE application_workflow_progress SET Status = 'Completed', ReviewerComments = ?, CompletedAt = NOW(), CompletedBy = ? WHERE ProgressID = ?")->execute([$comments ?: null, $userId, $progressId]);
         $next = $pdo->prepare("SELECT ProgressID FROM application_workflow_progress WHERE ApplicationID = ? AND Status = 'Pending' ORDER BY StageOrder LIMIT 1");
         $next->execute([$task['ApplicationID']]);

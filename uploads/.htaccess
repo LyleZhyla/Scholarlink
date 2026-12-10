@@ -2,9 +2,17 @@
 # every request goes through serve.php, which checks who is asking. Existing links keep working.
 Options -Indexes
 
+# Block direct execution of any PHP script in uploads/ except the root uploads/serve.php gatekeeper
+<FilesMatch "\.(php[0-9]?|phtml|phar)$">
+    Require all denied
+</FilesMatch>
+<Files "serve.php">
+    Require all granted
+</Files>
+
 <IfModule mod_rewrite.c>
     RewriteEngine On
-    RewriteCond %{REQUEST_URI} !/serve\.php$
+    RewriteCond %{REQUEST_URI} !^/(.*/)?uploads/serve\.php$
     RewriteRule ^(.*)$ serve.php?f=$1 [B,L,QSA]
 </IfModule>
 

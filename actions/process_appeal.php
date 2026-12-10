@@ -31,31 +31,32 @@ if ($role === 'Student' && $action === 'submit') {
         if ($duplicate->fetchColumn()) throw new RuntimeException('An appeal has already been filed for this application.');
 
         $files = $_FILES['supporting_documents'] ?? null;
-        if (!$files || !is_array($files['tmp_name'] ?? null)) throw new RuntimeException('Attach at least one supporting document.');
         $valid_uploads = [];
-        $allowed = ['application/pdf' => 'pdf', 'image/jpeg' => 'jpg', 'image/png' => 'png'];
-        $finfo = new finfo(FILEINFO_MIME_TYPE);
-        foreach ($files['tmp_name'] as $i => $tmp) {
-            if (($files['error'][$i] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) continue;
-            if (($files['error'][$i] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) throw new RuntimeException('A supporting document could not be uploaded.');
-            if (($files['size'][$i] ?? 0) > 5 * 1024 * 1024) throw new RuntimeException('Each supporting document must be 5 MB or smaller.');
-            $mime = $finfo->file($tmp);
-            if (!isset($allowed[$mime])) throw new RuntimeException('Supporting documents must be PDF, JPG, or PNG files.');
-            $valid_uploads[] = ['tmp' => $tmp, 'ext' => $allowed[$mime], 'original' => basename((string) $files['name'][$i])];
+        if ($files && is_array($files['tmp_name'] ?? null)) {
+            require_once '../includes/document_security.php';
+            foreach ($files['tmp_name'] as $i => $tmp) {
+                $err = $files['error'][$i] ?? UPLOAD_ERR_NO_FILE;
+                if ($err === UPLOAD_ERR_NO_FILE || $tmp === '') continue;
+                if ($err !== UPLOAD_ERR_OK) throw new RuntimeException('A supporting document could not be uploaded.');
+                $orig = basename((string) ($files['name'][$i] ?? 'document'));
+                $meta = inspectDocumentFile($tmp, $orig, 5 * 1024 * 1024);
+                $valid_uploads[] = ['tmp' => $tmp, 'ext' => $meta['extension'], 'original' => $meta['original_name']];
+            }
         }
-        if (!$valid_uploads) throw new RuntimeException('Attach at least one supporting document.');
 
         $pdo->prepare("INSERT INTO application_appeals (ApplicationID, ApplicantID, AppealReason, Status, Deadline) VALUES (?, ?, ?, 'Submitted', ?)")
             ->execute([$application_id, $user_id, $reason, $application['AppealDeadline']]);
         $appeal_id = (int) $pdo->lastInsertId();
-        $dir = dirname(__DIR__) . '/uploads/appeals/';
-        if (!is_dir($dir)) mkdir($dir, 0775, true);
-        $insert_doc = $pdo->prepare("INSERT INTO appeal_documents (AppealID, FilePath, OriginalFileName) VALUES (?, ?, ?)");
-        foreach ($valid_uploads as $file) {
-            $name = "STU-$user_id-APPEAL-$appeal_id-" . bin2hex(random_bytes(6)) . '.' . $file['ext'];
-            if (!move_uploaded_file($file['tmp'], $dir . $name)) throw new RuntimeException('A supporting document could not be saved.');
-            $saved_files[] = $dir . $name;
-            $insert_doc->execute([$appeal_id, '../uploads/appeals/' . $name, $file['original']]);
+        if ($valid_uploads) {
+            $dir = dirname(__DIR__) . '/uploads/appeals/';
+            if (!is_dir($dir)) mkdir($dir, 0775, true);
+            $insert_doc = $pdo->prepare("INSERT INTO appeal_documents (AppealID, FilePath, OriginalFileName) VALUES (?, ?, ?)");
+            foreach ($valid_uploads as $file) {
+                $name = "STU-$user_id-APPEAL-$appeal_id-" . bin2hex(random_bytes(6)) . '.' . $file['ext'];
+                if (!move_uploaded_file($file['tmp'], $dir . $name)) throw new RuntimeException('A supporting document could not be saved.');
+                $saved_files[] = $dir . $name;
+                $insert_doc->execute([$appeal_id, '../uploads/appeals/' . $name, $file['original']]);
+            }
         }
 
         $authority = getApplicationAuthority($pdo, $application_id);
@@ -104,7 +105,25 @@ if (in_array($role, ['Internal_Admin', 'External_Admin', 'Super_Admin'], true) &
         $pdo->prepare("UPDATE application_appeals SET Status = ?, ReviewerComments = ?, FinalResolution = ?, ReviewedBy = ?, ResolvedAt = ? WHERE AppealID = ?")
             ->execute([$new_status, $comments, $resolved ? $resolution : null, $user_id, $resolved ? date('Y-m-d H:i:s') : null, $appeal_id]);
         if ($new_status === 'Approved') {
-            $pdo->prepare("UPDATE application SET Status = 'Under Review', DecisionAt = NULL, AppealDeadline = NULL WHERE ApplicationID = ?")->execute([$appeal['ApplicationID']]);
+            $pdo->prepare("UPDATE application SET Status = 'Under Review', DecisionAt = NULL, AppealDeadline = NULL, LastSavedAt = NOW() WHERE ApplicationID = ?")->execute([$appeal['ApplicationID']]);
+            require_once '../includes/approval_workflow.php';
+            if (workflowTablesReady($pdo)) {
+                $activeStage = $pdo->prepare("SELECT ProgressID FROM application_workflow_progress WHERE ApplicationID = ? AND Status = 'In Progress' LIMIT 1");
+                $activeStage->execute([$appeal['ApplicationID']]);
+                if (!$activeStage->fetchColumn()) {
+                    $reopen = $pdo->prepare("SELECT ProgressID FROM application_workflow_progress WHERE ApplicationID = ? AND Status IN ('Pending', 'Returned') ORDER BY StageOrder LIMIT 1");
+                    $reopen->execute([$appeal['ApplicationID']]);
+                    $reopenId = $reopen->fetchColumn();
+                    if (!$reopenId) {
+                        $reopen = $pdo->prepare("SELECT ProgressID FROM application_workflow_progress WHERE ApplicationID = ? ORDER BY StageOrder DESC LIMIT 1");
+                        $reopen->execute([$appeal['ApplicationID']]);
+                        $reopenId = $reopen->fetchColumn();
+                    }
+                    if ($reopenId) {
+                        $pdo->prepare("UPDATE application_workflow_progress SET Status = 'In Progress', StartedAt = NOW(), CompletedAt = NULL, CompletedBy = NULL WHERE ProgressID = ?")->execute([$reopenId]);
+                    }
+                }
+            }
             snapshotApplicationVersion($pdo, (int) $appeal['ApplicationID'], 'Appeal Approved', $user_id, $resolution);
         } elseif ($new_status === 'Denied') {
             snapshotApplicationVersion($pdo, (int) $appeal['ApplicationID'], 'Appeal Denied', $user_id, $resolution);

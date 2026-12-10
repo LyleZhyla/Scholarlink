@@ -539,9 +539,15 @@ try {
 
         const inputWrapper = document.createElement('div');
         inputWrapper.className = 'flex-1 w-full relative';
-        inputWrapper.innerHTML = `
-            <input type="text" id="${inputId}" name="${inputNameAttr}" value="${presetName}" required placeholder="Type requirement or question name..." class="w-full bg-white border border-slate-200 rounded-xl pl-4 pr-10 py-3 font-bold text-sm outline-none focus:border-blue-500 shadow-sm transition-all">
-        `;
+        const nameInput = document.createElement('input');
+        nameInput.type = 'text';
+        nameInput.id = inputId;
+        nameInput.name = inputNameAttr;
+        nameInput.value = String(presetName ?? '');
+        nameInput.required = true;
+        nameInput.placeholder = 'Type requirement or question name...';
+        nameInput.className = 'w-full bg-white border border-slate-200 rounded-xl pl-4 pr-10 py-3 font-bold text-sm outline-none focus:border-blue-500 shadow-sm transition-all';
+        inputWrapper.appendChild(nameInput);
 
         const typeWrapper = document.createElement('div');
         typeWrapper.className = 'w-full sm:w-60 shrink-0'; 
@@ -581,13 +587,23 @@ try {
 
         const pdfWrapper = document.createElement('div');
         pdfWrapper.className = 'w-full sm:w-48 shrink-0';
-        pdfWrapper.innerHTML = `
-            <input type="text" name="${pdfNameAttr}" value="${presetPdfName}" placeholder="PDF Field Name..." title="Eksaktong pangalan sa PDF (Hal: religion)" class="w-full bg-white border border-slate-200 rounded-xl px-3 py-3 font-bold text-xs outline-none focus:border-blue-500 shadow-sm transition-all">
-        `;
+        const pdfInput = document.createElement('input');
+        pdfInput.type = 'text';
+        pdfInput.name = pdfNameAttr;
+        pdfInput.value = String(presetPdfName ?? '');
+        pdfInput.placeholder = 'PDF Field Name...';
+        pdfInput.title = 'Eksaktong pangalan sa PDF (Hal: religion)';
+        pdfInput.className = 'w-full bg-white border border-slate-200 rounded-xl px-3 py-3 font-bold text-xs outline-none focus:border-blue-500 shadow-sm transition-all';
+        pdfWrapper.appendChild(pdfInput);
 
         const btnWrapper = document.createElement('div');
         btnWrapper.className = 'w-full sm:w-auto shrink-0 flex justify-end';
-        btnWrapper.innerHTML = `<button type="button" onclick="removeUnifiedField(this, '${presetId}', '${presetCategory}')" class="w-11 h-11 bg-white text-red-500 border border-slate-200 rounded-xl flex items-center justify-center hover:bg-red-500 hover:text-white transition-colors shadow-sm font-black text-xl leading-none">&times;</button>`;
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'w-11 h-11 bg-white text-red-500 border border-slate-200 rounded-xl flex items-center justify-center hover:bg-red-500 hover:text-white transition-colors shadow-sm font-black text-xl leading-none';
+        delBtn.innerHTML = '&times;';
+        delBtn.addEventListener('click', () => removeUnifiedField(delBtn, String(presetId ?? ''), String(presetCategory ?? '')));
+        btnWrapper.appendChild(delBtn);
 
         div.appendChild(inputWrapper); 
         div.appendChild(typeWrapper); 

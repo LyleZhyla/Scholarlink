@@ -1,10 +1,11 @@
 <?php
 
-$host = '127.0.0.1'; // Using '127.0.0.1' instead of 'localhost' prevents Windows named pipe resolution issues
-$db   = 'scholarlink_db';
-$user = 'root';
-$pass = ''; // Default XAMPP root password is empty
-$port = 3307;
+$db_env = is_file(__DIR__ . '/../.env') ? (@parse_ini_file(__DIR__ . '/../.env') ?: []) : [];
+$host = trim((string) ($db_env['DB_HOST'] ?? getenv('DB_HOST') ?: '127.0.0.1')); // '127.0.0.1' avoids Windows named pipe & Linux socket differences
+$db   = trim((string) ($db_env['DB_NAME'] ?? getenv('DB_NAME') ?: 'scholarlink_db'));
+$user = trim((string) ($db_env['DB_USER'] ?? getenv('DB_USER') ?: 'root'));
+$pass = (string) ($db_env['DB_PASSWORD'] ?? (getenv('DB_PASSWORD') !== false ? getenv('DB_PASSWORD') : ''));
+$port = (int) ($db_env['DB_PORT'] ?? getenv('DB_PORT') ?: 3306);
 
 try {
     $pdo = new PDO("mysql:host=$host;port=$port;dbname=$db;charset=utf8mb4", $user, $pass, [
@@ -15,7 +16,9 @@ try {
         PDO::ATTR_EMULATE_PREPARES   => true,
     ]);
 } catch (PDOException $e) {
-    die("Database Connection Failed: " . $e->getMessage());
+    error_log('Database Connection Failed: ' . $e->getMessage());
+    http_response_code(500);
+    die('Database connection failed. Please contact the system administrator.');
 }
 
 // One clock everywhere: Philippine time for PHP and the database, whatever the server is set to.

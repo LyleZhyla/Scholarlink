@@ -93,16 +93,19 @@ try {
         }
     }
 } catch (PDOException $e) {
-    die("Database Error: " . $e->getMessage());
+    error_log("Agency Report DB Error: " . $e->getMessage());
+    http_response_code(500);
+    die("Unable to generate report right now.");
 }
 
 // ==========================================
 // 5. EXPORT AS CSV
 // ==========================================
 if ($format === 'csv') {
-    $filename = $report_type . "_" . date('Ymd') . ".csv";
+    $safe_type = isset($report_titles[$report_type]) ? $report_type : 'ossd_report';
+    $filename = $safe_type . "_" . date('Ymd') . ".csv";
     header('Content-Type: text/csv; charset=utf-8');
-    header('Content-Disposition: attachment; filename=' . $filename);
+    header('Content-Disposition: attachment; filename="' . $filename . '"');
     $output = fopen('php://output', 'w');
     
     // Add Report Meta

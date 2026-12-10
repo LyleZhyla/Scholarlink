@@ -50,8 +50,8 @@ function placeApplicationOnWaitlist(PDO $pdo, int $application_id, int $admin_id
         ");
         $stmt->execute([$application_id]);
         $app = $stmt->fetch(PDO::FETCH_ASSOC);
-        if (!$app || !in_array($app['Status'], ['Shortlisted', 'Scored', 'Waitlisted'], true)) {
-            throw new RuntimeException('Only a qualified or shortlisted applicant can be placed on the waitlist.');
+        if (!$app || !in_array($app['Status'], ['Pending', 'Under Review', 'Shortlisted', 'Scored', 'Waitlisted'], true)) {
+            throw new RuntimeException('Only an active, qualified, or shortlisted applicant can be placed on the waitlist.');
         }
         $capacity = scholarshipVacancies($pdo, (int) $app['ScholarshipID']);
         if ($capacity['slots'] < 1 || $capacity['approved'] < $capacity['slots']) {

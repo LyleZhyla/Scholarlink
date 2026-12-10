@@ -1,2 +1,41 @@
-# Shell scripts must keep Unix line endings to run in Git Bash
+# =============================================================================
+# ScholarLink — Normalize line endings across Windows & Linux
+# =============================================================================
+
+# Auto-detect text files and normalize to LF in the repository
+* text=auto eol=lf
+
+# Explicitly enforce LF on source, web, SQL, and shell files
+*.php text eol=lf
+*.html text eol=lf
+*.htm text eol=lf
+*.css text eol=lf
+*.js text eol=lf
+*.json text eol=lf
+*.xml text eol=lf
+*.sql text eol=lf
+*.md text eol=lf
 *.sh text eol=lf
+.htaccess text eol=lf
+.gitignore text eol=lf
+.gitattributes text eol=lf
+.env.example text eol=lf
+
+# Windows batch scripts must keep CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary assets (never convert line endings)
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.pdf binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.eot binary
+*.zip binary
+*.gz binary

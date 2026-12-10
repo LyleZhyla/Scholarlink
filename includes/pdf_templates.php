@@ -6,8 +6,10 @@
 if (!defined('PDF_FORMS_DIR')) {
     define('PDF_FORMS_DIR', realpath(__DIR__ . '/../forms'));
     define('PDF_FIELD_CACHE_DIR', __DIR__ . '/../temp');
-    // Windows (XAMPP) install path, otherwise pdftk on the PATH (Linux server)
-    define('PDFTK_BIN', file_exists('C:\Program Files (x86)\PDFtk Server\bin\pdftk.exe') ? 'C:\Program Files (x86)\PDFtk Server\bin\pdftk.exe' : 'pdftk');
+    // Prefer PDFTK_BIN from .env, then Windows (XAMPP) install path, otherwise pdftk on PATH (Linux)
+    $pdf_env = is_file(__DIR__ . '/../.env') ? (@parse_ini_file(__DIR__ . '/../.env') ?: []) : [];
+    $env_pdftk = trim((string) ($pdf_env['PDFTK_BIN'] ?? getenv('PDFTK_BIN') ?: ''));
+    define('PDFTK_BIN', $env_pdftk !== '' ? $env_pdftk : (file_exists('C:\Program Files (x86)\PDFtk Server\bin\pdftk.exe') ? 'C:\Program Files (x86)\PDFtk Server\bin\pdftk.exe' : 'pdftk'));
     define('ANNEX1_TEMPLATE', 'Annex 1 TDP-FORM_updated.docx.pdf');
     define('GENERIC_TEMPLATE', 'TAU-OSSD-QF-19B_Application_Form_Scholarship_Generic.pdf');
 }

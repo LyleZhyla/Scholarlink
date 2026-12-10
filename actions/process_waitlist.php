@@ -55,7 +55,7 @@ try {
         if (!$entry || $entry['Status'] !== 'Offered') throw new RuntimeException('This applicant does not have an active slot offer.');
         $issue = approvalBlockerDetails($pdo, (int) $entry['ApplicationID']);
         if ($issue) throw new RuntimeException($issue['message']);
-        $pdo->prepare("UPDATE application SET Status = 'Approved', LastSavedAt = NOW() WHERE ApplicationID = ?")->execute([$entry['ApplicationID']]);
+        $pdo->prepare("UPDATE application SET Status = 'Approved', DecisionAt = NOW(), AppealDeadline = NULL, LastSavedAt = NOW() WHERE ApplicationID = ?")->execute([$entry['ApplicationID']]);
         $pdo->prepare("UPDATE application_waitlist SET Status = 'Promoted', PromotedBy = ?, PromotedAt = NOW() WHERE WaitlistID = ?")->execute([$admin_id, $waitlist_id]);
         if (workflowTablesReady($pdo)) {
             $nextStage = $pdo->prepare("SELECT ProgressID FROM application_workflow_progress WHERE ApplicationID = ? AND Status = 'Pending' ORDER BY StageOrder LIMIT 1");

@@ -275,15 +275,17 @@ $scholarships = $sch_stmt->fetchAll(PDO::FETCH_ASSOC);
         document.getElementById('modalStudentName').innerText = app.FirstName + ' ' + app.LastName;
         document.getElementById('refGPA').innerText = app.GPA || 'N/A';
 
+        const escHtml = s => String(s ?? '').replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+
         // ✨ RENDER DYNAMIC CUSTOM ANSWERS (Replacing Essay & Income)
         const ansContainer = document.getElementById('modalCustomAnswers');
         ansContainer.innerHTML = '';
         
         if (app.custom_answers && app.custom_answers.length > 0) {
             app.custom_answers.forEach(ans => {
-                let safeAnswer = ans.AnswerText ? ans.AnswerText.replace(/</g, "&lt;").replace(/>/g, "&gt;") : '<i>No answer provided</i>';
+                let safeAnswer = ans.AnswerText ? escHtml(ans.AnswerText) : '<i>No answer provided</i>';
                 let html = `<div class="${ans.FieldType === 'Textarea' ? 'col-span-full' : ''}">
-                    <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">${ans.FieldName}</p>`;
+                    <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">${escHtml(ans.FieldName)}</p>`;
                 
                 if (ans.FieldType === 'Textarea') {
                     html += `<div class="p-5 bg-slate-50 rounded-xl border border-slate-100 text-sm text-slate-700 leading-relaxed whitespace-pre-wrap font-medium">${safeAnswer}</div>`;
@@ -302,16 +304,19 @@ $scholarships = $sch_stmt->fetchAll(PDO::FETCH_ASSOC);
         container.innerHTML = '';
 
         const rubric = app.Rubric || {}; let criteria = rubric.criteria || [];
-        document.getElementById('rubricPolicy').innerHTML = `<b>Passing score:</b> ${rubric.PassingScore || 75}/100 &nbsp; <b>Tie breaker:</b> ${rubric.TieBreakingRules || 'Highest score, GWA, then submission time.'}`;
+        document.getElementById('rubricPolicy').innerHTML = `<b>Passing score:</b> ${escHtml(rubric.PassingScore || 75)}/100 &nbsp; <b>Tie breaker:</b> ${escHtml(rubric.TieBreakingRules || 'Highest score, GWA, then submission time.')}`;
         document.getElementById('evaluatorComments').required = !!parseInt(rubric.GeneralCommentsRequired || 0);
 
         if (criteria.length > 0) {
             criteria.forEach(crit => {
+                const critId = parseInt(crit.CriteriaID, 10) || 0;
+                const maxScore = parseFloat(crit.MaximumScore) || 0;
+                const weightPct = parseFloat(crit.WeightPercent) || 0;
                 container.innerHTML += `
                     <div class="bg-white p-4 border border-slate-200 rounded-xl grid md:grid-cols-[1fr_9rem_1fr] items-center gap-4 hover:border-purple-300 transition-colors">
-                        <label class="text-md font-black uppercase tracking-wide text-black">${crit.CriteriaName}<span class="block text-[10px] text-violet-600">${crit.WeightPercent}% weight · max ${crit.MaximumScore}</span></label>
-                        <input name="criteria_scores[${crit.CriteriaID}]" data-max="${crit.MaximumScore}" data-weight="${crit.WeightPercent}" type="number" oninput="calculateTotal()" required min="0" max="${crit.MaximumScore}" step="0.01" placeholder="Score" class="dynamic-score-input w-full bg-slate-50 border border-slate-200 px-3 py-2 rounded-lg font-black text-black text-center">
-                        <input name="criteria_comments[${crit.CriteriaID}]" ${parseInt(crit.CommentRequired||0)?'required minlength="5"':''} placeholder="${parseInt(crit.CommentRequired||0)?'Required comment':'Optional comment'}" class="w-full bg-slate-50 border border-slate-200 px-3 py-2 rounded-lg text-sm">
+                        <label class="text-md font-black uppercase tracking-wide text-black">${escHtml(crit.CriteriaName)}<span class="block text-[10px] text-violet-600">${weightPct}% weight · max ${maxScore}</span></label>
+                        <input name="criteria_scores[${critId}]" data-max="${maxScore}" data-weight="${weightPct}" type="number" oninput="calculateTotal()" required min="0" max="${maxScore}" step="0.01" placeholder="Score" class="dynamic-score-input w-full bg-slate-50 border border-slate-200 px-3 py-2 rounded-lg font-black text-black text-center">
+                        <input name="criteria_comments[${critId}]" ${parseInt(crit.CommentRequired||0)?'required minlength="5"':''} placeholder="${parseInt(crit.CommentRequired||0)?'Required comment':'Optional comment'}" class="w-full bg-slate-50 border border-slate-200 px-3 py-2 rounded-lg text-sm">
                     </div>`;
             });
         } else {

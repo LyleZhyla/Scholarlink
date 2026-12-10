@@ -28,7 +28,7 @@ if (!$student_user_id) {
 
 try {
     // 1. THE FIX: Fetch the student's name independently first!
-    $user_stmt = $pdo->prepare("SELECT FirstName, LastName FROM Users WHERE UserID = :uid");
+    $user_stmt = $pdo->prepare("SELECT FirstName, LastName FROM users WHERE UserID = :uid");
     $user_stmt->execute(['uid' => $student_user_id]);
     $student_info = $user_stmt->fetch();
     
@@ -37,9 +37,9 @@ try {
     // 2. Fetch the documents
     $stmt = $pdo->prepare("
         SELECT sd.*, dr.DocumentName 
-        FROM Submitted_Document sd
-        JOIN Document_Requirement dr ON sd.RequirementID = dr.RequirementID
-        JOIN Application a ON sd.ApplicationID = a.ApplicationID
+        FROM submitted_document sd
+        JOIN document_requirement dr ON sd.RequirementID = dr.RequirementID
+        JOIN application a ON sd.ApplicationID = a.ApplicationID
         WHERE a.UserID = :uid
     ");
     $stmt->execute(['uid' => $student_user_id]);
@@ -56,7 +56,7 @@ try {
             <h2 class="text-2xl lg:text-4xl font-black text-slate-900 tracking-tight">Review Documents</h2>
             <p class="text-slate-500 text-sm lg:text-base font-medium mt-1">Viewing files for: <strong class="text-blue-600"><?= $fullName ?></strong></p>
         </div>
-        <a href="view_student_profile.php?user_id=<?= $student_user_id ?>" class="inline-flex items-center justify-center bg-white border border-slate-200 text-slate-600 px-6 py-3 rounded-xl font-black text-[10px] lg:text-xs uppercase tracking-widest hover:bg-slate-50 hover:text-slate-900 transition-all shadow-sm">
+        <a href="view_student_profile.php?user_id=<?= (int) $student_user_id ?>" class="inline-flex items-center justify-center bg-white border border-slate-200 text-slate-600 px-6 py-3 rounded-xl font-black text-[10px] lg:text-xs uppercase tracking-widest hover:bg-slate-50 hover:text-slate-900 transition-all shadow-sm">
             ← Back to Profile
         </a>
     </header>

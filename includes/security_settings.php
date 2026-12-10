@@ -396,8 +396,11 @@ function csrfHead(): void {
 function enforceCsrf(PDO $pdo): void {
     if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST' || PHP_SAPI === 'cli') return;
     if (session_status() !== PHP_SESSION_ACTIVE || empty($_SESSION['logged_in'])) return;   // nothing to act on behalf of
-    // An upload over post_max_size arrives with empty $_POST/$_FILES: nothing can run, so let the page report the size
-    if (empty($_POST) && empty($_FILES) && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) return;
+    // An upload over post_max_size arrives with empty $_POST/$_FILES on form posts: let the page report the size.
+    // Never skip CSRF for JSON or text/plain php://input requests (which always leave $_POST and $_FILES empty).
+    $content_type = strtolower((string) ($_SERVER['CONTENT_TYPE'] ?? ''));
+    $is_form_post = str_starts_with($content_type, 'multipart/form-data') || str_starts_with($content_type, 'application/x-www-form-urlencoded');
+    if ($is_form_post && empty($_POST) && empty($_FILES) && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) return;
 
     $sent = $_POST['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
     $expected = $_SESSION['csrf_token'] ?? '';
@@ -440,19 +443,21 @@ function manageApplicationsUrl(string $query): string {
 // A "localhost" address only works on this PC, so it is swapped for LAN_URL in .env, or else this PC's
 // network (LAN) address. Any other address (the live domain, or an IP someone browsed with) is kept as is.
 function appPublicUrl(): string {
-    $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https://' : 'http://';
-    $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
-    $hostname = strtolower(preg_replace('/:\d+$/', '', trim($host, '[]')));
-    if (!in_array($hostname, ['localhost', '127.0.0.1', '::1'], true)) {
-        return $scheme . $host . appBaseUrl();
+    $env = is_file(__DIR__ . '/../.env') ? (@parse_ini_file(__DIR__ . '/../.env') ?: []) : [];
+    $app_url = trim((string) ($env['APP_URL'] ?? ''));
+    $app_host = strtolower((string) (parse_url($app_url, PHP_URL_HOST) ?? ''));
+    if ($app_url !== '' && !in_array($app_host, ['', 'localhost', '127.0.0.1', '::1'], true)) {
+        return rtrim($app_url, '/');
     }
+    if (!empty($env['LAN_URL'])) return rtrim((string) $env['LAN_URL'], '/');
 
-    $env = @parse_ini_file(__DIR__ . '/../.env') ?: [];
-    if (!empty($env['LAN_URL'])) return rtrim($env['LAN_URL'], '/');
-
-    $port = preg_match('/:(\d+)$/', $host, $m) ? ':' . $m[1] : '';
+    $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https://' : 'http://';
+    $port = preg_match('/:(\d+)$/', (string) ($_SERVER['HTTP_HOST'] ?? ''), $m) ? ':' . $m[1] : '';
     $ip = lanAddress();
-    return $scheme . ($ip ?? $hostname) . $port . appBaseUrl();
+    if ($ip !== null) {
+        return $scheme . $ip . $port . appBaseUrl();
+    }
+    return $app_url !== '' ? rtrim($app_url, '/') : ($scheme . 'localhost' . $port . appBaseUrl());
 }
 
 // This PC's address on the local network: the one Windows uses for its default route (Wi-Fi/Ethernet),

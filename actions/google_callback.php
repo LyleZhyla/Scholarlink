@@ -24,11 +24,22 @@ $client->addScope("https://www.googleapis.com/auth/user.gender.read");
 
 // Kung walang code, i-redirect ang user sa Google para mag-login
 if (!isset($_GET['code'])) {
+    $state = bin2hex(random_bytes(24));
+    $_SESSION['google_oauth_state'] = $state;
+    $client->setState($state);
     header("Location: " . $client->createAuthUrl());
     exit();
 }
 
 if (isset($_GET['code'])) {
+    $expected_state = $_SESSION['google_oauth_state'] ?? '';
+    $returned_state = (string) ($_GET['state'] ?? '');
+    unset($_SESSION['google_oauth_state']);
+    if ($expected_state === '' || !hash_equals($expected_state, $returned_state)) {
+        $_SESSION['error'] = "Invalid or expired Google sign-in session. Please try again.";
+        header("Location: ../student_login.php");
+        exit();
+    }
     $token = $client->fetchAccessTokenWithAuthCode($_GET['code']);
     
     if(!isset($token['error'])) {
@@ -79,22 +90,10 @@ if (isset($_GET['code'])) {
                 header("Location: ../student_login.php");
                 exit();
             } else {
-                // AFTER (Full Session Payload):
-                    session_regenerate_id(true);
-                    $_SESSION['logged_in']     = true;
-                    $_SESSION['user_id']       = $user['UserID'];
-                    $_SESSION['username']      = $user['Username'];
-                    $_SESSION['role']          = $user['Role'];
-                    $_SESSION['first_name']    = $user['FirstName'];
-                    $_SESSION['last_name']     = $user['LastName'];
-                    $_SESSION['email']         = $user['Email'];
-                    $_SESSION['last_activity'] = time(); // Refreshes session_manager timeout
-                    $_SESSION['login_started_at'] = time();
-                    $_SESSION['auth_version'] = (int)($user['AuthVersion'] ?? 1);
-
-                    $_SESSION['success'] = "Welcome back, " . ($user['FirstName'] ?: $first_name) . "!";
-                    header("Location: ../student/dashboard.php");
-                    exit();
+                completeLogin($pdo, $user, 'Student Portal', ' (Google)');
+                $_SESSION['success'] = "Welcome back, " . ($user['FirstName'] ?: $first_name) . "!";
+                header("Location: ../student/dashboard.php");
+                exit();
             }
         } else {
             if ($intent === 'login') {

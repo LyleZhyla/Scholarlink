@@ -277,15 +277,16 @@ switch ($user_role) {
         const message = chatInput.value.trim();
         if (!message) return;
 
+        const escChat = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
         // 1. Render User Message
         const userDiv = document.createElement('div');
         userDiv.className = "flex gap-3 animate-msg w-full justify-end";
         userDiv.innerHTML = `
             <div class="bg-slate-900 text-white p-3.5 rounded-2xl rounded-tr-sm text-sm shadow-sm flex flex-col gap-1 items-end max-w-[85%]">
-                <div class="leading-relaxed">${message.replace(/\n/g, '<br>')}</div>
+                <div class="leading-relaxed">${escChat(message).replace(/\n/g, '<br>')}</div>
             </div>
             <div class="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-800 border border-emerald-200 flex items-center justify-center shrink-0 font-black text-xs uppercase shadow-sm">
-                <?= substr($first_name, 0, 1) ?>
+                <?= htmlspecialchars(substr((string) $first_name, 0, 1), ENT_QUOTES, 'UTF-8') ?>
             </div>
         `;
         chatBox.appendChild(userDiv);
@@ -349,7 +350,7 @@ switch ($user_role) {
             const msgDiv = document.createElement('div');
             msgDiv.className = "flex gap-3 animate-msg w-full justify-start";
             
-            let formattedBotText = botReplyText.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+            let formattedBotText = escChat(botReplyText).replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
             formattedBotText = formattedBotText.replace(/\/ScholarLink\//gi, '/');
 
             // ✨ BEAUTIFIED LINK BUTTONS FOR NAVIGATION

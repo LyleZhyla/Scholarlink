@@ -5,11 +5,14 @@
 <IfModule mod_php.c>
     php_flag session.cookie_httponly On
     php_value session.cookie_samesite Lax
+    php_flag expose_php Off
 </IfModule>
 
 # Only ScholarLink itself may show its pages in a frame (the Evaluation Center does); stops other sites embedding them
 <IfModule mod_headers.c>
     Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
 </IfModule>
 
 # No folder listings (uploads/ used to list every student's documents)
@@ -17,7 +20,7 @@ Options -Indexes
 
 # Secrets, database dumps and tooling files are never served:
 # .env (API keys), *.sql (backups with password hashes), logs, Composer files, spreadsheets, installers
-<FilesMatch "^\.|\.(sql|env|log|bak|ini|lock|sh|md|xlsm|exe)$|^composer\.(json|lock)$">
+<FilesMatch "^\.|\.(sql|slbk|env|log|bak|ini|lock|key|pem|sh|bat|cmd|md|xlsm|exe)$|^composer\.(json|lock)$">
     Require all denied
 </FilesMatch>
 

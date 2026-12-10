@@ -12,7 +12,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SESSION['user_id'])) {
 
     try {
         // Check for duplicates
-        $check = $pdo->prepare("SELECT ApplicationID FROM Application WHERE UserID = :uid AND ScholarshipID = :sid");
+        $check = $pdo->prepare("SELECT ApplicationID FROM application WHERE UserID = :uid AND ScholarshipID = :sid");
         $check->execute(['uid' => $user_id, 'sid' => $scholarship_id]);
         
         if ($check->fetch()) {
@@ -23,9 +23,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SESSION['user_id'])) {
 
         // Insert the new application using the current student's GPA from Users table
         $stmt = $pdo->prepare("
-            INSERT INTO Application (UserID, ScholarshipID, Status, DateSubmitted, Essay, GPA) 
+            INSERT INTO application (UserID, ScholarshipID, Status, DateSubmitted, Essay, GPA) 
             SELECT UserID, :sid, 'Submitted', NOW(), :essay, GPA 
-            FROM Users WHERE UserID = :uid
+            FROM users WHERE UserID = :uid
         ");
         $stmt->execute(['uid' => $user_id, 'sid' => $scholarship_id, 'essay' => $essay]);
 

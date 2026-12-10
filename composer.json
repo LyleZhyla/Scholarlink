@@ -8,5 +8,14 @@
         "mikehaertl/php-pdftk": "^0.14.4",
         "google/apiclient": "^2.19",
         "phpoffice/phpspreadsheet": "^5.9"
+    },
+    "scripts": {
+        "pre-autoload-dump": "Google\\Task\\Composer::cleanup"
+    },
+    "extra": {
+        "google/apiclient-services": [
+            "Oauth2",
+            "PeopleService"
+        ]
     }
 }

@@ -66,24 +66,28 @@ function sendScholarshipEmail($to_email, $first_name, $scholarship_name, $status
         $mail->addAddress($to_email, $first_name);
 
         $mail->isHTML(true);
+        $safe_name = htmlspecialchars((string) $first_name, ENT_QUOTES, 'UTF-8');
+        $safe_sch  = htmlspecialchars((string) $scholarship_name, ENT_QUOTES, 'UTF-8');
+        $mail->Subject = "Scholarship Application Update";
+        $body = "There has been an update to your application for <strong>$safe_sch</strong>.";
         
         if ($status === 'Approved') {
             $mail->Subject = "Congratulations! Scholarship Approved";
-            $body = "We are pleased to inform you that your application for <strong>$scholarship_name</strong> has been <strong>APPROVED</strong>.";
+            $body = "We are pleased to inform you that your application for <strong>$safe_sch</strong> has been <strong>APPROVED</strong>.";
         } elseif ($status === 'Under Review') {
             $mail->Subject = "Update: Application Under Review";
-            $body = "Your application for <strong>$scholarship_name</strong> is now being <strong>EVALUATED</strong> by our committee.";
+            $body = "Your application for <strong>$safe_sch</strong> is now being <strong>EVALUATED</strong> by our committee.";
         } elseif ($status === 'Shortlisted') {
             $mail->Subject = "Great News! You are Shortlisted";
-            $body = "You have been <strong>SHORTLISTED</strong> for <strong>$scholarship_name</strong>. Please stay tuned for interview details.";
+            $body = "You have been <strong>SHORTLISTED</strong> for <strong>$safe_sch</strong>. Please stay tuned for interview details.";
         } elseif ($status === 'Rejected') {
             $mail->Subject = "Scholarship Application Update";
-            $body = "Thank you for your interest in <strong>$scholarship_name</strong>. We regret to inform you that we cannot move forward with your application at this time.";
+            $body = "Thank you for your interest in <strong>$safe_sch</strong>. We regret to inform you that we cannot move forward with your application at this time.";
         }
 
         $mail->Body = "
             <div style='font-family: Arial, sans-serif; max-width: 600px; margin: auto; border: 1px solid #e2e8f0; border-radius: 24px; padding: 40px;'>
-                <h2 style='color: #2563eb; font-weight: 900;'>Hello, $first_name!</h2>
+                <h2 style='color: #2563eb; font-weight: 900;'>Hello, $safe_name!</h2>
                 <p style='color: #475569; line-height: 1.6;'>$body</p>
                 <p style='color: #475569; line-height: 1.6;'>Log in to the portal for more details.</p>
             </div>";
@@ -159,12 +163,14 @@ function sendPasswordResetEmail($to_email, $first_name, $reset_link) {
         $mail->isHTML(true);
         $mail->Subject = 'ScholarLink Password Reset Request';
         
+        $safe_name = htmlspecialchars((string) $first_name, ENT_QUOTES, 'UTF-8');
+        $safe_link = htmlspecialchars((string) $reset_link, ENT_QUOTES, 'UTF-8');
         $mail->Body = "
             <div style='font-family: Arial, sans-serif; max-width: 600px; margin: auto; border: 1px solid #e2e8f0; border-radius: 24px; padding: 40px;'>
-                <h2 style='color: #16a34a; font-weight: 900;'>Hello, $first_name!</h2>
+                <h2 style='color: #16a34a; font-weight: 900;'>Hello, $safe_name!</h2>
                 <p style='color: #475569; line-height: 1.6;'>We received a request to reset your password for your ScholarLink account.</p>
                 <p style='color: #475569; line-height: 1.6;'>Click the button below to securely set up a new password:</p>
-                <a href='$reset_link' style='display: inline-block; background-color: #16a34a; color: #ffffff; text-decoration: none; padding: 14px 28px; border-radius: 12px; font-weight: bold; margin-top: 15px; margin-bottom: 25px;'>Reset My Password</a>
+                <a href='$safe_link' style='display: inline-block; background-color: #16a34a; color: #ffffff; text-decoration: none; padding: 14px 28px; border-radius: 12px; font-weight: bold; margin-top: 15px; margin-bottom: 25px;'>Reset My Password</a>
                 " . resetCodeEmailBlock($reset_link) . "
                 <p style='color: #94a3b8; line-height: 1.6; font-size: 12px;'>If you did not request this, please ignore this email. This link and code expire in 1 hour, and only the newest one works.</p>
             </div>";
@@ -189,9 +195,10 @@ function sendMissingRequirementsEmail($to_email, $first_name, $missing_list_html
         $mail->isHTML(true);
         $mail->Subject = 'URGENT: Missing Requirements for ScholarLink [' . date('h:i:s A') . ']';
         
+        $safe_name = htmlspecialchars((string) $first_name, ENT_QUOTES, 'UTF-8');
         $mail->Body = "
             <div style='font-family: Arial, sans-serif; max-width: 600px; margin: auto; border: 1px solid #e2e8f0; border-radius: 24px; padding: 40px;'>
-                <h2 style='color: #ef4444; font-weight: 900;'>Hello, $first_name!</h2>
+                <h2 style='color: #ef4444; font-weight: 900;'>Hello, $safe_name!</h2>
                 <p style='color: #475569; line-height: 1.6;'>Your ScholarLink AI Assistant noticed that your application is missing some crucial documents.</p>
                 
                 <div style='background-color: #f8fafc; padding: 15px; border-radius: 12px; margin-bottom: 20px; border: 1px solid #e2e8f0;'>
@@ -223,12 +230,14 @@ function sendRegistrationOTP($to_email, $first_name, $otp_code) {
         $mail->isHTML(true);
         $mail->Subject = 'Your ScholarLink Verification Code: ' . $otp_code;
         
+        $safe_name = htmlspecialchars((string) $first_name, ENT_QUOTES, 'UTF-8');
+        $safe_otp  = htmlspecialchars((string) $otp_code, ENT_QUOTES, 'UTF-8');
         $mail->Body = "
             <div style='font-family: Arial, sans-serif; max-width: 600px; margin: auto; border: 1px solid #e2e8f0; border-radius: 24px; padding: 40px; text-align: center;'>
                 <h2 style='color: #16a34a; font-weight: 900;'>Verify Your Account</h2>
-                <p style='color: #475569; line-height: 1.6;'>Hello $first_name, please use the 6-digit code below to verify your email address.</p>
+                <p style='color: #475569; line-height: 1.6;'>Hello $safe_name, please use the 6-digit code below to verify your email address.</p>
                 <div style='background-color: #f0fdf4; padding: 20px; border-radius: 16px; margin: 30px 0; border: 2px dashed #86efac;'>
-                    <span style='font-size: 32px; font-weight: 900; letter-spacing: 8px; color: #16a34a;'>$otp_code</span>
+                    <span style='font-size: 32px; font-weight: 900; letter-spacing: 8px; color: #16a34a;'>$safe_otp</span>
                 </div>
             </div>
         ";

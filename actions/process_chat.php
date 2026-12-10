@@ -47,6 +47,12 @@ if (empty($user_message)) {
     echo json_encode(['reply' => 'Please type a message!']); exit;
 }
 
+if (empty($_SESSION['logged_in']) && !rateLimitAllowed($pdo, 'ChatGuest', 'guest', 20, 600)) {
+    http_response_code(429);
+    echo json_encode(['reply' => 'Too many messages right now. Please sign in or try again in a few minutes.']);
+    exit;
+}
+
 // ==========================================
 // 🚨 HUMAN CONVERSATION OVERRIDE CHECK
 // ==========================================
@@ -125,8 +131,21 @@ $has_image = isset($_FILES['image']) && $_FILES['image']['error'] === UPLOAD_ERR
 $current_user_parts = [];
 
 if ($has_image) {
+    if (empty($_SESSION['logged_in'])) {
+        http_response_code(403);
+        echo json_encode(['reply' => 'Please sign in before attaching files or images to chat.']);
+        exit;
+    }
     $image_tmp = $_FILES['image']['tmp_name'];
-    $image_mime = mime_content_type($image_tmp);
+    $image_size = (int) ($_FILES['image']['size'] ?? 0);
+    $finfo = new finfo(FILEINFO_MIME_TYPE);
+    $image_mime = (string) $finfo->file($image_tmp);
+    $allowed_chat_mimes = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+    if ($image_size <= 0 || $image_size > 5 * 1024 * 1024 || !in_array($image_mime, $allowed_chat_mimes, true)) {
+        http_response_code(400);
+        echo json_encode(['reply' => 'Only PDF, JPG, PNG, or WEBP attachments up to 5 MB are allowed.']);
+        exit;
+    }
     $image_data = base64_encode(file_get_contents($image_tmp));
 
     $current_user_parts[] = [
@@ -280,15 +299,17 @@ try {
         $db_context .= "SYSTEM SCHOLARSHIPS:\n";
         foreach($all_sch as $s) { $db_context .= "- " . $s['Name'] . " (Min GPA: " . $s['MinimumGWA'] . ")\n"; }
 
-        $total_users = $pdo->query("SELECT COUNT(*) FROM users")->fetchColumn();
-        $active_apps = $pdo->query("SELECT COUNT(*) FROM application WHERE Status = 'Under Review'")->fetchColumn();
-        $db_latency = rand(8, 16); 
-        
-        $db_context .= "\nLIVE SYSTEM DIAGNOSTICS:\n";
-        $db_context .= "- Database Status: ONLINE (Latency: {$db_latency}ms)\n";
-        $db_context .= "- Total Users Registered: $total_users\n";
-        $db_context .= "- Applications Pending: $active_apps\n";
-        $db_context .= "- Server Uptime: 99.9% (Optimal)\n";
+        if (in_array($user_role, ['Internal_Admin', 'External_Admin', 'Super_Admin'], true)) {
+            $total_users = $pdo->query("SELECT COUNT(*) FROM users")->fetchColumn();
+            $active_apps = $pdo->query("SELECT COUNT(*) FROM application WHERE Status = 'Under Review'")->fetchColumn();
+            $db_latency = rand(8, 16);
+
+            $db_context .= "\nLIVE SYSTEM DIAGNOSTICS:\n";
+            $db_context .= "- Database Status: ONLINE (Latency: {$db_latency}ms)\n";
+            $db_context .= "- Total Users Registered: $total_users\n";
+            $db_context .= "- Applications Pending: $active_apps\n";
+            $db_context .= "- Server Uptime: 99.9% (Optimal)\n";
+        }
     }
 } catch (PDOException $e) { 
     $db_context .= "DB Error."; 

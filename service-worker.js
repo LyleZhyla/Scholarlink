@@ -1,53 +1,47 @@
-const CACHE_NAME = 'scholarlink-v3'; // ✨ Bumped version to v3 to force update!
-const urlsToCache = [
-  '/assets/img/tau_logo.png'
-];
+const CACHE_NAME = 'scholarlink-v4'; // Bumped to v4 to purge any previously cached private HTML pages
 
-// Install Service Worker
+// Only cache static public assets (never dynamic .php pages, /actions/, or /uploads/)
+const STATIC_ASSET_PATTERN = /\/assets\/.*\.(?:css|js|png|jpg|jpeg|gif|webp|svg|woff2?|ttf|ico)$/i;
+
 self.addEventListener('install', event => {
-  self.skipWaiting(); // Piliting i-activate agad ang bagong service worker
+  self.skipWaiting();
 });
 
-// ✨ THE FIX: Network-First Strategy for Dynamic PHP Pages
 self.addEventListener('fetch', event => {
-  // Kung Web Page ang binubuksan (tulad ng index.php)
-  if (event.request.mode === 'navigate') {
-    event.respondWith(
-      fetch(event.request)
-        .then(response => {
-          // Kapag may internet, kunin ang fresh data at i-save sa cache
-          return caches.open(CACHE_NAME).then(cache => {
-            cache.put(event.request, response.clone());
-            return response;
-          });
-        })
-        .catch(() => {
-          // Kapag WALANG internet ang student, saka lang gagamitin ang offline cache
-          return caches.match(event.request);
-        })
-    );
-  } else {
-    // Para sa mga Images at static files, Cache-First pa rin para mabilis mag-load
-    event.respondWith(
-      caches.match(event.request).then(response => {
-        return response || fetch(event.request);
-      })
-    );
+  const req = event.request;
+  if (req.method !== 'GET') return;
+
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+
+  // Never cache authenticated pages, API actions, or private uploaded documents
+  if (req.mode === 'navigate' || !STATIC_ASSET_PATTERN.test(url.pathname)) {
+    return;
   }
+
+  // Static public assets: cache-first with background fill
+  event.respondWith(
+    caches.match(req).then(cached => {
+      if (cached) return cached;
+      return fetch(req).then(response => {
+        if (response && response.ok && response.type === 'basic') {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then(cache => cache.put(req, copy));
+        }
+        return response;
+      });
+    })
+  );
 });
 
-// Linisin ang mga lumang caches
+// Purge old caches (including v3 caches that previously stored HTML pages)
 self.addEventListener('activate', event => {
   event.waitUntil(
-    caches.keys().then(cacheNames => {
-      return Promise.all(
-        cacheNames.map(cacheName => {
-          if (cacheName !== CACHE_NAME) {
-            return caches.delete(cacheName);
-          }
-        })
-      );
-    })
+    caches.keys().then(cacheNames =>
+      Promise.all(
+        cacheNames.map(cacheName => (cacheName !== CACHE_NAME ? caches.delete(cacheName) : null))
+      )
+    )
   );
   self.clients.claim();
 });

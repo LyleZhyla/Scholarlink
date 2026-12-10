@@ -520,105 +520,6 @@ if ($module === 'student_documents') {
         header('Location: ../student/requirements.php');
         exit();
     }
-    
-    // --- ACTION: UPLOAD / REPLACE ---
-    if ($action === 'upload') {
-        $application_id = $_POST['application_id'];
-        $requirement_id = $_POST['requirement_id'];
-        $user_id = $_SESSION['user_id'];
-        
-        $upload_dir = '../uploads/documents/';
-        if (!is_dir($upload_dir)) { mkdir($upload_dir, 0777, true); }
-
-        if (isset($_FILES['document']) && $_FILES['document']['error'] === UPLOAD_ERR_OK) {
-            $file_tmp = $_FILES['document']['tmp_name'];
-            $file_name = $_FILES['document']['name'];
-            $file_size = $_FILES['document']['size'];
-            $file_ext = strtolower(pathinfo($file_name, PATHINFO_EXTENSION));
-
-            $allowed_exts = ['pdf', 'jpg', 'jpeg', 'png'];
-            if (!in_array($file_ext, $allowed_exts)) {
-                $_SESSION['error'] = "Invalid file type. Only PDF, JPG, and PNG are allowed.";
-                header("Location: ../student/requirements.php"); exit();
-            }
-
-            if ($file_size > 5 * 1024 * 1024) {
-                $_SESSION['error'] = "File is too large. Maximum size is 5MB.";
-                header("Location: ../student/requirements.php"); exit();
-            }
-
-            // the real contents must be what the name says (a renamed file is refused), and it is malware-scanned
-            require_once __DIR__ . '/../includes/document_security.php';
-            try {
-                $file_ext = inspectDocumentFile($file_tmp, $file_name)['extension'];
-            } catch (RuntimeException $e) {
-                $_SESSION['error'] = 'Upload failed: ' . $e->getMessage();
-                header("Location: ../student/requirements.php"); exit();
-            }
-
-            $new_file_name = "APP" . $application_id . "_REQ" . $requirement_id . "_" . time() . "." . $file_ext;
-            $destination = $upload_dir . $new_file_name;
-
-            if (move_uploaded_file($file_tmp, $destination)) {
-                try {
-                    $check_stmt = $pdo->prepare("SELECT SubmittedDocID, FilePath FROM submitted_document WHERE ApplicationID = ? AND RequirementID = ?");
-                    $check_stmt->execute([$application_id, $requirement_id]);
-                    $existing_doc = $check_stmt->fetch();
-
-                    if ($existing_doc) {
-                        if (file_exists($existing_doc['FilePath'])) { unlink($existing_doc['FilePath']); }
-                        
-                        $update_stmt = $pdo->prepare("UPDATE submitted_document SET FilePath = ?, VerificationStatus = 'Pending', UploadDate = NOW() WHERE SubmittedDocID = ?");
-                        $update_stmt->execute([$destination, $existing_doc['SubmittedDocID']]);
-                        $_SESSION['success'] = "Document successfully replaced! It is now pending review.";
-                    } else {
-                        $insert_stmt = $pdo->prepare("INSERT INTO submitted_document (ApplicationID, RequirementID, FilePath, VerificationStatus) VALUES (?, ?, ?, 'Pending')");
-                        $insert_stmt->execute([$application_id, $requirement_id, $destination]);
-                        $_SESSION['success'] = "Document uploaded successfully! It is now pending review.";
-                    }
-                } catch (PDOException $e) {
-                    $_SESSION['error'] = "Database Error: " . $e->getMessage();
-                }
-            } else {
-                $_SESSION['error'] = "Failed to move uploaded file to server.";
-            }
-        } else {
-            $_SESSION['error'] = "Please select a valid file to upload.";
-        }
-        
-        header("Location: ../student/requirements.php");
-        exit();
-    }
-
-    // --- ACTION: DELETE ---
-    if ($action === 'delete') {
-        $doc_id = $_POST['doc_id'];
-
-        try {
-            $stmt = $pdo->prepare("SELECT FilePath, VerificationStatus FROM submitted_document WHERE SubmittedDocID = ?");
-            $stmt->execute([$doc_id]);
-            $doc = $stmt->fetch();
-
-            if ($doc) {
-                if ($doc['VerificationStatus'] === 'Verified') {
-                    $_SESSION['error'] = "Action Denied: You cannot delete a document after it has been verified by the university.";
-                } else {
-                    if (file_exists($doc['FilePath'])) {
-                        unlink($doc['FilePath']);
-                    }
-                    $del_stmt = $pdo->prepare("DELETE FROM submitted_document WHERE SubmittedDocID = ?");
-                    $del_stmt->execute([$doc_id]);
-                    $_SESSION['success'] = "Document was successfully deleted.";
-                }
-            } else {
-                $_SESSION['error'] = "Document not found.";
-            }
-        } catch (PDOException $e) {
-            $_SESSION['error'] = "Database Error: " . $e->getMessage();
-        }
-        header("Location: ../student/requirements.php");
-        exit();
-    }
 }
 
 // ==========================================
@@ -916,7 +817,17 @@ if ($module === 'scholarships') {
     }
 
     if ($action === 'edit') {
-        $id = $_POST['scholarship_id'];
+        $id = (int) ($_POST['scholarship_id'] ?? 0);
+        if (($_SESSION['role'] ?? '') !== 'Super_Admin') {
+            $own_stmt = $pdo->prepare("SELECT CreatedBy FROM scholarship WHERE ScholarshipID = ?");
+            $own_stmt->execute([$id]);
+            $owner_id = $own_stmt->fetchColumn();
+            if ($owner_id === false || (int) $owner_id !== (int) ($_SESSION['user_id'] ?? 0)) {
+                $_SESSION['error'] = "You can only edit scholarships that you created.";
+                header("Location: ../external_admin/scholarships.php");
+                exit();
+            }
+        }
         $name = trim($_POST['name']);
         $desc = trim($_POST['description']);
         $amount = $_POST['award_amount'];
@@ -972,13 +883,13 @@ if ($module === 'scholarships') {
                                 $used = $pdo->prepare('SELECT COUNT(*) FROM submitted_document WHERE RequirementID = ?');
                                 $used->execute([$field_id]);
                                 if ((int) $used->fetchColumn() > 0) {
-                                    $pdo->prepare('UPDATE document_requirement SET IsActive = 0 WHERE RequirementID = ?')->execute([$field_id]);
+                                    $pdo->prepare('UPDATE document_requirement SET IsActive = 0 WHERE RequirementID = ? AND ScholarshipID = ?')->execute([$field_id, $id]);
                                     $pdo->prepare('INSERT INTO document_requirement (ScholarshipID, DocumentName) VALUES (?, ?)')->execute([$id, $new_name]);
                                 } else {
-                                    $pdo->prepare("UPDATE document_requirement SET DocumentName = ? WHERE RequirementID = ?")->execute([$new_name, $field_id]);
+                                    $pdo->prepare("UPDATE document_requirement SET DocumentName = ? WHERE RequirementID = ? AND ScholarshipID = ?")->execute([$new_name, $field_id, $id]);
                                 }
                             } elseif ($cat_prefix === 'Crit') {
-                                $pdo->prepare('UPDATE scholarship_criteria SET IsActive = 0 WHERE CriteriaID = ?')->execute([$field_id]);
+                                $pdo->prepare('UPDATE scholarship_criteria SET IsActive = 0 WHERE CriteriaID = ? AND ScholarshipID = ?')->execute([$field_id, $id]);
                                 $pdo->prepare('INSERT INTO scholarship_criteria (ScholarshipID, CriteriaName) VALUES (?, ?)')->execute([$id, $new_name]);
                             } elseif ($cat_prefix === 'Custom') {
                                 $db_type = 'Text';
@@ -990,12 +901,12 @@ if ($module === 'scholarships') {
                                 // ✨ SALUHIN ANG PDF FIELD NAME
                                 $new_pdf = !empty($_POST['existing_Custom_pdfnames'][$i]) ? trim($_POST['existing_Custom_pdfnames'][$i]) : null;
 
-                                $pdo->prepare("UPDATE scholarship_custom_fields SET FieldName = ?, FieldType = ?, PDFFieldName = ? WHERE FieldID = ?")->execute([$new_name, $db_type, $new_pdf, $field_id]);
+                                $pdo->prepare("UPDATE scholarship_custom_fields SET FieldName = ?, FieldType = ?, PDFFieldName = ? WHERE FieldID = ? AND ScholarshipID = ?")->execute([$new_name, $db_type, $new_pdf, $field_id, $id]);
                             }
                         } else {
-                            if ($cat_prefix === 'Req') $pdo->prepare("UPDATE document_requirement SET IsActive = 0 WHERE RequirementID = ?")->execute([$field_id]);
-                            if ($cat_prefix === 'Crit') $pdo->prepare("UPDATE scholarship_criteria SET IsActive = 0 WHERE CriteriaID = ?")->execute([$field_id]);
-                            if ($cat_prefix === 'Custom') $pdo->prepare("DELETE FROM scholarship_custom_fields WHERE FieldID = ?")->execute([$field_id]);
+                            if ($cat_prefix === 'Req') $pdo->prepare("UPDATE document_requirement SET IsActive = 0 WHERE RequirementID = ? AND ScholarshipID = ?")->execute([$field_id, $id]);
+                            if ($cat_prefix === 'Crit') $pdo->prepare("UPDATE scholarship_criteria SET IsActive = 0 WHERE CriteriaID = ? AND ScholarshipID = ?")->execute([$field_id, $id]);
+                            if ($cat_prefix === 'Custom') $pdo->prepare("DELETE FROM scholarship_custom_fields WHERE FieldID = ? AND ScholarshipID = ?")->execute([$field_id, $id]);
 
                             if ($new_type === 'Document') {
                                 $pdo->prepare("INSERT INTO document_requirement (ScholarshipID, DocumentName) VALUES (?, ?)")->execute([$id, $new_name]);
@@ -1080,10 +991,20 @@ if ($module === 'scholarships') {
     }
     
     if ($action === 'delete_single') {
-        $id = $_POST['scholarship_id'] ?? null;
-        $current_admin_id = $_SESSION['user_id'] ?? $_SESSION['UserID'] ?? null;
+        $id = (int) ($_POST['scholarship_id'] ?? 0);
+        $current_admin_id = (int) ($_SESSION['user_id'] ?? $_SESSION['UserID'] ?? 0);
 
-        if ($id) {
+        if ($id > 0) {
+            if (($_SESSION['role'] ?? '') !== 'Super_Admin') {
+                $own_stmt = $pdo->prepare("SELECT CreatedBy FROM scholarship WHERE ScholarshipID = ?");
+                $own_stmt->execute([$id]);
+                $owner_id = $own_stmt->fetchColumn();
+                if ($owner_id === false || (int) $owner_id !== $current_admin_id) {
+                    $_SESSION['error'] = "You can only delete scholarships that you created.";
+                    header("Location: ../external_admin/scholarships.php");
+                    exit();
+                }
+            }
             try {
                 $pdo->beginTransaction();
 
@@ -1145,15 +1066,16 @@ if ($module === 'verification') {
     $document_id = $_POST['id'] ?? null;
     $status = $_POST['status'] ?? '';
 
-    // Providers may only verify documents of their own scholarships' applicants
-    if ($document_id && ($_SESSION['role'] ?? '') === 'External_Admin') {
+    // Providers and Internal Admins may only verify documents for applications under their authority
+    if ($document_id && in_array($_SESSION['role'] ?? '', ['External_Admin', 'Internal_Admin'], true)) {
         require_once '../includes/application_authority.php';
         $owner = $pdo->prepare("SELECT ApplicationID FROM submitted_document WHERE SubmittedDocID = ?");
         $owner->execute([$document_id]);
         $authority = getApplicationAuthority($pdo, (int) $owner->fetchColumn());
-        if (!$authority || !canDecideApplication($authority, 'External_Admin', $_SESSION['user_id'])) {
-            $_SESSION['error'] = "You can only verify documents for your own scholarships.";
-            header("Location: ../external_admin/verify.php");
+        if (!$authority || !canDecideApplication($authority, $_SESSION['role'], $_SESSION['user_id'])) {
+            $_SESSION['error'] = "You do not have authority to verify documents for this scholarship.";
+            $fallback = ($_SESSION['role'] === 'External_Admin') ? '../external_admin/verify.php' : '../internal_admin/manage_applications.php';
+            header("Location: $fallback");
             exit();
         }
     }
@@ -1718,6 +1640,18 @@ if (isset($_POST['module']) && $_POST['module'] === 'renewals') {
             exit();
         }
 
+        if (($_SESSION['role'] ?? '') === 'Internal_Admin') {
+            $ren_app = $pdo->prepare("SELECT ApplicationID FROM scholar_renewals WHERE RenewalID = ?");
+            $ren_app->execute([$renewal_id]);
+            $ren_app_id = (int) $ren_app->fetchColumn();
+            $authority = $ren_app_id > 0 ? getApplicationAuthority($pdo, $ren_app_id) : null;
+            if (!$authority || !canDecideApplication($authority, 'Internal_Admin', $_SESSION['user_id'])) {
+                $_SESSION['error'] = "You do not have authority to decide renewals for this scholarship.";
+                header("Location: $renewals_page");
+                exit();
+            }
+        }
+
         try {
             // 1. I-update ang database
             $stmt = $pdo->prepare("
@@ -1810,15 +1744,24 @@ if (isset($_POST['module']) && $_POST['module'] === 'renewals') {
 
 // ✨ UPDATE OFFICIAL STUDENT GWA
 if (isset($_POST['module']) && $_POST['module'] === 'users' && isset($_POST['action']) && $_POST['action'] === 'update_gwa') {
-    $user_id = $_POST['user_id'];
-    $new_gwa = $_POST['gwa'];
+    $user_id = (int) ($_POST['user_id'] ?? 0);
+    $new_gwa = filter_var($_POST['gwa'] ?? null, FILTER_VALIDATE_FLOAT);
+    if ($user_id <= 0 || $new_gwa === false || $new_gwa < 1.00 || $new_gwa > 5.00) {
+        http_response_code(400);
+        exit('Invalid GWA value.');
+    }
 
     try {
-        $stmt = $pdo->prepare("UPDATE users SET GPA = ? WHERE UserID = ?");
-        $stmt->execute([$new_gwa, $user_id]);
+        $stmt = $pdo->prepare("UPDATE users SET GPA = ? WHERE UserID = ? AND Role = 'Student'");
+        $stmt->execute([round($new_gwa, 2), $user_id]);
+        if ($stmt->rowCount() > 0) {
+            logAudit($pdo, $_SESSION['user_id'], 'Student GWA Updated', "Updated Student #$user_id GWA to " . number_format($new_gwa, 2));
+        }
         exit(); // Tapusin agad para makabalik sa dashboard nang walang error
     } catch (PDOException $e) {
-        die("Error updating GWA: " . $e->getMessage());
+        error_log('Error updating GWA: ' . $e->getMessage());
+        http_response_code(500);
+        exit('Failed to update GWA.');
     }
 }
 ?>

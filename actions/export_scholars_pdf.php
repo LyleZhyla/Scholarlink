@@ -1,7 +1,7 @@
 <?php
+session_start();
 require '../vendor/autoload.php';
 require '../includes/db_connect.php';
-session_start();
 
 use Dompdf\Dompdf;
 use Dompdf\Options;

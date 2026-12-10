@@ -10,13 +10,29 @@ function drEnvironment(): array {
 
 function drDatabaseConfig(): array {
     $env=drEnvironment();
-    return ['host'=>(string)($env['DB_HOST']??'127.0.0.1'),'port'=>(int)($env['DB_PORT']??3307),'user'=>(string)($env['DB_USER']??'root'),'password'=>(string)($env['DB_PASSWORD']??'')];
+    return ['host'=>(string)($env['DB_HOST']??getenv('DB_HOST')?:'127.0.0.1'),'port'=>(int)($env['DB_PORT']??getenv('DB_PORT')?:3306),'user'=>(string)($env['DB_USER']??getenv('DB_USER')?:'root'),'password'=>(string)($env['DB_PASSWORD']??(getenv('DB_PASSWORD')!==false?getenv('DB_PASSWORD'):''))];
+}
+
+function drDefaultExternalPath(string $folder): string {
+    $root = dirname(__DIR__, 3);
+    $candidates = [
+        $root . DIRECTORY_SEPARATOR . $folder,
+        $root . DIRECTORY_SEPARATOR . 'temp' . DIRECTORY_SEPARATOR . $folder,
+        '/var/tmp/' . $folder,
+        rtrim(sys_get_temp_dir(), '\\/') . DIRECTORY_SEPARATOR . $folder,
+    ];
+    foreach ($candidates as $dir) {
+        if ((is_dir($dir) && is_writable($dir)) || (!is_dir($dir) && is_dir(dirname($dir)) && is_writable(dirname($dir)))) {
+            return $dir;
+        }
+    }
+    return $candidates[0];
 }
 
 function drEncryptionKeyInfo(): array {
     $env=drEnvironment();$configured=trim((string)($env['BACKUP_ENCRYPTION_KEY']??getenv('BACKUP_ENCRYPTION_KEY')?:''));
     if($configured!=='')return ['key'=>hash('sha256',$configured,true),'source'=>'Environment secret'];
-    $directory=dirname(__DIR__,3).DIRECTORY_SEPARATOR.'scholarlink_secrets';
+    $directory=drDefaultExternalPath('scholarlink_secrets');
     if(!is_dir($directory)&&!mkdir($directory,0700,true)&&!is_dir($directory))throw new RuntimeException('Cannot create the external backup-key directory.');
     $path=$directory.DIRECTORY_SEPARATOR.'backup.key';
     if(!is_file($path)){if(file_put_contents($path,base64_encode(random_bytes(32)),LOCK_EX)===false)throw new RuntimeException('Cannot create the external backup encryption key.');@chmod($path,0600);}
@@ -33,7 +49,7 @@ function drSettings(PDO $pdo): array {
 function drStorageDirectory(PDO $pdo): string {
     $settings=drSettings($pdo);$configured=trim((string)$settings['SecondaryStoragePath']);
     $env=drEnvironment();$environmentPath=trim((string)($env['BACKUP_SECONDARY_PATH']??getenv('BACKUP_SECONDARY_PATH')?:''));
-    $directory=$configured!==''?$configured:($environmentPath!==''?$environmentPath:dirname(__DIR__,3).DIRECTORY_SEPARATOR.'scholarlink_secure_backups');
+    $directory=$configured!==''?$configured:($environmentPath!==''?$environmentPath:drDefaultExternalPath('scholarlink_secure_backups'));
     if(!preg_match('#^(?:[A-Za-z]:[\\\\/]|/)#',$directory))throw new RuntimeException('Secondary backup storage must use an absolute path outside the web application.');
     if(!is_dir($directory)&&!mkdir($directory,0700,true)&&!is_dir($directory))throw new RuntimeException('Cannot create the secondary backup storage directory.');
     $resolved=realpath($directory);$project=realpath(dirname(__DIR__));
@@ -78,7 +94,7 @@ function drCreateBackup(PDO $pdo,string $type,?int $actor=null): array {
 
 function drLoadBackup(PDO $pdo,int $backupId): array {
     $s=$pdo->prepare("SELECT * FROM backup_records WHERE BackupID=? AND Status='Available'");$s->execute([$backupId]);$backup=$s->fetch(PDO::FETCH_ASSOC);if(!$backup)throw new RuntimeException('Available backup record not found.');
-    $storage=realpath(drStorageDirectory($pdo));$path=realpath($backup['StoragePath']);if(!$path||!$storage||!str_starts_with(strtolower($path),strtolower($storage).DIRECTORY_SEPARATOR))throw new RuntimeException('Backup file is missing or outside approved secondary storage.');
+    $storage=realpath(drStorageDirectory($pdo));$path=realpath($backup['StoragePath']);if(!$path&&$storage&&!empty($backup['FileName']))$path=realpath($storage.DIRECTORY_SEPARATOR.basename($backup['FileName']));if(!$path||!$storage||!str_starts_with(strtolower($path),strtolower($storage).DIRECTORY_SEPARATOR))throw new RuntimeException('Backup file is missing or outside approved secondary storage.');
     if(!hash_equals($backup['EncryptedChecksum'],hash_file('sha256',$path)))throw new RuntimeException('Encrypted backup checksum mismatch.');
     $package=(string)file_get_contents($path);$plain=drDecrypt($package);if(!hash_equals($backup['PlainChecksum'],hash('sha256',$plain)))throw new RuntimeException('Decrypted backup checksum mismatch.');
     return [$backup,$plain,$path];

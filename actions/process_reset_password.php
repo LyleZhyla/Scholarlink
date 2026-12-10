@@ -26,7 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     try {
         // 2. Simplified Check: Just verify the token exists
-        $stmt = $pdo->prepare("SELECT UserID,Role,AccountStatus,ProviderAccessStatus,ProviderAccessUntil FROM Users WHERE UserID = :uid AND ResetToken = :token AND ResetTokenExpire > NOW()");
+        $stmt = $pdo->prepare("SELECT UserID,Role,AccountStatus,ProviderAccessStatus,ProviderAccessUntil FROM users WHERE UserID = :uid AND ResetToken = :token AND ResetTokenExpire > NOW()");
         $stmt->execute(['uid' => $user_id, 'token' => $token]);
 
         if (($reset_user = $stmt->fetch()) && !accountArchivedMessage($reset_user)) {
@@ -36,7 +36,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $hashed_password = password_hash($new_password, PASSWORD_DEFAULT);
 
             // 4. Update `PasswordHash` and wipe out the reset token
-            $update = $pdo->prepare("UPDATE Users SET PasswordHash = :pass, ResetToken = NULL, ResetTokenExpire = NULL, FailedLoginCount=0, LockedUntil=NULL, AuthVersion=AuthVersion+1 WHERE UserID = :uid");
+            $update = $pdo->prepare("UPDATE users SET PasswordHash = :pass, ResetToken = NULL, ResetTokenExpire = NULL, FailedLoginCount=0, LockedUntil=NULL, AuthVersion=AuthVersion+1 WHERE UserID = :uid");
             $update->execute(['pass' => $hashed_password, 'uid' => $user_id]);
 
             // ✨ THE FIX: Audit Log for Password Reset!

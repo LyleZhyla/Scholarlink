@@ -22,7 +22,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             header('Location: ' . $back);exit();
         }
         // 1. Hanapin kung nag-e-exist ang email sa database
-        $stmt = $pdo->prepare("SELECT UserID,FirstName,Role,AccountStatus,ProviderAccessStatus,ProviderAccessUntil FROM Users WHERE Email = :email");
+        $stmt = $pdo->prepare("SELECT UserID,FirstName,Role,AccountStatus,ProviderAccessStatus,ProviderAccessUntil FROM users WHERE Email = :email");
         $stmt->execute(['email' => $email]);
         $user = $stmt->fetch(PDO::FETCH_ASSOC);
 
@@ -31,7 +31,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $token = bin2hex(random_bytes(32));
 
             // ✨ FIX 2: Ginamit ang MySQL native function na DATE_ADD(NOW()) para iwas Timezone Mismatch
-            $update = $pdo->prepare("UPDATE Users SET ResetToken = :token, ResetTokenExpire = DATE_ADD(NOW(), INTERVAL 1 HOUR) WHERE Email = :email");
+            $update = $pdo->prepare("UPDATE users SET ResetToken = :token, ResetTokenExpire = DATE_ADD(NOW(), INTERVAL 1 HOUR) WHERE Email = :email");
             $update->execute([
                 'token' => $token, 
                 'email' => $email

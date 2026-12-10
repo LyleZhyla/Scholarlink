@@ -4,7 +4,9 @@ require '../includes/db_connect.php';
 require_once '../includes/disaster_recovery.php';
 
 if(empty($_SESSION['logged_in'])||($_SESSION['role']??'')!=='Super_Admin'){$_SESSION['error']='Unauthorized access.';header('Location: ../admin_login.php');exit;}
-$action=$_POST['action']??$_GET['action']??'';$actor=(int)$_SESSION['user_id'];set_time_limit(0);ini_set('memory_limit','512M');
+$method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+$action = ($method === 'POST') ? (string) ($_POST['action'] ?? '') : (($_GET['action'] ?? '') === 'download' ? 'download' : '');
+$actor=(int)$_SESSION['user_id'];set_time_limit(0);ini_set('memory_limit','512M');
 $back=function(string $type,string $message):never{$_SESSION[$type]=$message;header('Location: ../super_admin/database.php');exit;};
 
 try{

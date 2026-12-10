@@ -1,5 +1,9 @@
 # Ignore environment variables / secrets
 .env
+.env.local
+.env.*.local
+*.key
+*.pem
 forms
 backups
 
@@ -15,18 +19,28 @@ temp/*
 # Database dumps other than the official schema/data file
 scholarlink_backup.sql
 *.sql.bak
+*.slbk
 
 # Stray screenshots
 qr-snapshot-*.png
 
-# Personal / server files that live in this folder but are not part of ScholarLink
+# Personal / server / XAMPP leftover files that live in this folder but are not part of ScholarLink
 Two-factor authentication*.pdf
 *.exe
+*.msi
 ScholarLink_Backup_*.sql
 ScholarLink_Annex1_Grants_*.xlsm
 includes/auto_backup_*.sql
 db_stats.php
+/dashboard/
+/webalizer/
+/applications.html
+/bitnami.css
 .vscode/
+.idea/
+.DS_Store
+Thumbs.db
 
 # Third-party libraries: install with "composer install" (versions pinned in composer.lock)
 /vendor/
+/includes/vendor/

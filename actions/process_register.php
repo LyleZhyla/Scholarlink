@@ -129,18 +129,19 @@ try {
             // ✨ DECODE AND SAVE EXTRACTED ID PORTRAIT PHOTO
         $profile_pic_db_path = null;
         if (!empty($_POST['extracted_id_photo'])) {
-            $data_uri = $_POST['extracted_id_photo'];
-            if (preg_match('/^data:image\/(\w+);base64,/', $data_uri, $type)) {
-                $img_data = substr($data_uri, strpos($data_uri, ',') + 1);
-                $img_data = base64_decode($img_data);
+            $data_uri = (string) $_POST['extracted_id_photo'];
+            if (strlen($data_uri) <= 7 * 1024 * 1024 && preg_match('/^data:image\/(jpeg|jpg|png|webp);base64,/', $data_uri)) {
+                $img_data = base64_decode(substr($data_uri, strpos($data_uri, ',') + 1), true);
+                $img_info = ($img_data !== false && strlen($img_data) <= 5 * 1024 * 1024) ? @getimagesizefromstring($img_data) : false;
+                $allowed_mimes = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
 
-                if ($img_data !== false) {
+                if ($img_info && isset($allowed_mimes[$img_info['mime'] ?? ''])) {
                     $upload_dir = '../uploads/profiles/';
                     if (!is_dir($upload_dir)) {
-                        mkdir($upload_dir, 0777, true);
+                        mkdir($upload_dir, 0755, true);
                     }
                     $clean_stud_num = preg_replace('/[^0-9]/', '', $_POST['student_number'] ?? uniqid());
-                    $file_name = 'ID_PORTRAIT_' . $clean_stud_num . '_' . time() . '.jpg';
+                    $file_name = 'ID_PORTRAIT_' . $clean_stud_num . '_' . time() . '.' . $allowed_mimes[$img_info['mime']];
                     $file_path = $upload_dir . $file_name;
 
                     if (file_put_contents($file_path, $img_data)) {
@@ -229,10 +230,19 @@ try {
 
     // Automatically log them in after a successful Google Sign-up
     if (!empty($google_id)) {
-        $_SESSION['logged_in'] = true;
-        $_SESSION['user_id'] = $new_user_id;
-        $_SESSION['role'] = 'Student';
-        $_SESSION['success'] = "Registration complete! Welcome to ScholarLink.";
+        session_regenerate_id(true);
+        unset($_SESSION['csrf_token']);
+        $_SESSION['logged_in']        = true;
+        $_SESSION['user_id']          = $new_user_id;
+        $_SESSION['username']         = $student_number;
+        $_SESSION['role']             = 'Student';
+        $_SESSION['first_name']       = $first_name;
+        $_SESSION['last_name']        = $last_name;
+        $_SESSION['email']            = $email;
+        $_SESSION['last_activity']    = time();
+        $_SESSION['login_started_at'] = time();
+        $_SESSION['auth_version']     = 1;
+        $_SESSION['success']          = "Registration complete! Welcome to ScholarLink.";
         header('Location: ../student/dashboard.php');
         exit;
     }
