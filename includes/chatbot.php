@@ -78,6 +78,96 @@ switch ($user_role) {
         50% { transform: translateY(-4px); }
     }
     .isko-float { animation: floatSlow 3.5s ease-in-out infinite; }
+
+    /* High-contrast Dark Mode overrides for ISKO Chatbot & Live Chat Head */
+    html.dark #chatbotToggle {
+        background-color: #111c32 !important;
+        border-color: rgba(52, 211, 153, 0.55) !important;
+        box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55) !important;
+    }
+    html.dark #chatbotToggle:hover { background-color: #059669 !important; }
+    html.dark #chatbotToggle p { color: #cbd5e1 !important; }
+
+    html.dark #chatWindow {
+        background-color: #0f172a !important;
+        border-color: #334155 !important;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65) !important;
+    }
+    html.dark #chatWindow > div:first-child {
+        background-color: #091121 !important;
+        border-bottom-color: rgba(52, 211, 153, 0.35) !important;
+    }
+    html.dark #chatWindow > div:first-child p { color: #94a3b8 !important; }
+    html.dark #chatWindow > div:first-child button { color: #e2e8f0 !important; background-color: rgba(255, 255, 255, 0.08) !important; }
+    html.dark #chatWindow > div:first-child button:hover { color: #ffffff !important; background-color: rgba(255, 255, 255, 0.16) !important; }
+
+    html.dark #chatBox {
+        background-color: #0b1120 !important;
+    }
+    /* Bot message cards */
+    html.dark #chatBox .bg-white {
+        background-color: #162238 !important;
+        border-color: #2b3b55 !important;
+        border-left-color: #10b981 !important;
+        color: #f1f5f9 !important;
+    }
+    html.dark #chatBox .bg-white strong { color: #ffffff !important; }
+    html.dark #chatBox .bg-white .text-emerald-600 { color: #34d399 !important; }
+    html.dark #chatBox .bg-white .text-slate-500 { color: #cbd5e1 !important; }
+
+    /* User message bubbles: vibrant emerald so they stand out crisply on dark #0b1120 */
+    html.dark #chatBox .bg-slate-900.text-white {
+        background-color: #059669 !important;
+        color: #ffffff !important;
+        box-shadow: 0 4px 14px rgba(5, 150, 105, 0.25) !important;
+    }
+    /* Navigation buttons inside bot replies */
+    html.dark #chatBox button.bg-emerald-600 {
+        background-color: #10b981 !important;
+        color: #042f2e !important;
+    }
+    html.dark #chatBox button.bg-emerald-600:hover {
+        background-color: #34d399 !important;
+        color: #022c22 !important;
+    }
+
+    /* Human handoff banner */
+    html.dark #humanBanner {
+        background-color: rgba(217, 119, 6, 0.18) !important;
+        border-bottom-color: rgba(251, 191, 36, 0.35) !important;
+    }
+    html.dark #humanBanner span { color: #fde68a !important; }
+    html.dark #humanBanner button { background-color: #10b981 !important; color: #022c22 !important; }
+    html.dark #humanBanner button:hover { background-color: #34d399 !important; }
+
+    /* Quick-reply chips bar & input area */
+    html.dark #chatWindow .bg-white.border-t {
+        background-color: #0f172a !important;
+        border-top-color: #1e293b !important;
+    }
+    html.dark #chatWindow .bg-slate-50.border {
+        background-color: #1e293b !important;
+        border-color: #334155 !important;
+    }
+    html.dark #chatWindow .bg-slate-50.border:focus-within {
+        background-color: #1e293b !important;
+        border-color: #10b981 !important;
+    }
+    html.dark #chatInput {
+        color: #f8fafc !important;
+        caret-color: #34d399;
+    }
+    html.dark #chatInput::placeholder { color: #94a3b8 !important; }
+    html.dark #chatWindow .custom-scrollbar::-webkit-scrollbar-thumb { background: #334155; }
+    html.dark #chatWindow .custom-scrollbar { scrollbar-color: #334155 transparent; }
+
+    /* Live Human Chat Head dark-mode bubble & button contrast */
+    html.dark #humanChatWindow { background-color: #0f172a !important; border-color: #334155 !important; }
+    html.dark #humanChatMessages, html.dark #adminHeadMessages { background-color: #0b1120 !important; }
+    html.dark #adminHeadMessages .bg-slate-900.text-white { background-color: #2563eb !important; color: #ffffff !important; }
+    html.dark #humanChatInput, html.dark #adminHeadInput { background-color: #1e293b !important; color: #f8fafc !important; border: 1px solid #334155 !important; }
+    html.dark #humanChatInput::placeholder, html.dark #adminHeadInput::placeholder { color: #94a3b8 !important; }
+    html.dark #humanChatToggleBtn { border-color: #1e293b !important; }
 </style>
 
 <!-- ✨ UPGRADED ISKO LAUNCHER BUTTON (Fixed Online Dot Position) -->

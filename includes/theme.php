@@ -79,8 +79,8 @@ function themeHead(): void {
     html.dark body { background-color: #0b1120; color: #e2e8f0; }
 
     /* Surfaces */
-    html.dark .bg-white, html.dark .bg-white\/90, html.dark .bg-white\/95, html.dark .bg-white\/80 { background-color: #131c2e !important; }
-    html.dark .bg-slate-50, html.dark .bg-slate-50\/50, html.dark .bg-slate-50\/30, html.dark .bg-slate-50\/60, html.dark .bg-gray-50 { background-color: #0f172a !important; }
+    html.dark .bg-white, html.dark .bg-white\/90, html.dark .bg-white\/95, html.dark .bg-white\/80, html.dark .focus-within\:bg-white:focus-within { background-color: #131c2e !important; }
+    html.dark .bg-slate-50, html.dark .bg-slate-50\/50, html.dark .bg-slate-50\/30, html.dark .bg-slate-50\/60, html.dark .bg-slate-50\/80, html.dark .bg-slate-50\/90, html.dark .bg-gray-50 { background-color: #0f172a !important; }
     html.dark .bg-slate-100, html.dark .bg-gray-100 { background-color: #1e293b !important; }
     html.dark .bg-slate-200, html.dark .bg-gray-200 { background-color: #334155 !important; }
     html.dark .bg-slate-300 { background-color: #475569 !important; }
@@ -99,7 +99,7 @@ function themeHead(): void {
 
     /* Borders and dividers */
     html.dark .border-slate-50, html.dark .border-slate-100, html.dark .border-gray-100 { border-color: #1f2a3c !important; }
-    html.dark .border-slate-200, html.dark .border-slate-200\/80, html.dark .border-slate-200\/60, html.dark .border-gray-200 { border-color: #273449 !important; }
+    html.dark .border-slate-200, html.dark .border-slate-200\/80, html.dark .border-slate-200\/90, html.dark .border-slate-200\/60, html.dark .border-gray-200 { border-color: #273449 !important; }
     html.dark .border-slate-300, html.dark .border-gray-300 { border-color: #334155 !important; }
     html.dark .divide-slate-100 > * + *, html.dark .divide-slate-200 > * + * { border-color: #1f2a3c !important; }
     html.dark .shadow-sm, html.dark .shadow, html.dark .shadow-md, html.dark .shadow-lg, html.dark .shadow-xl, html.dark .shadow-2xl { --tw-shadow-color: rgba(0, 0, 0, .45); }
