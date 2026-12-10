@@ -106,7 +106,7 @@ try {
     // 5. Appeals & Waitlist Queues
     $stats['open_appeals']     = (int) scalarQuery($pdo, "SELECT COUNT(*) FROM application_appeals WHERE Status IN ('Submitted', 'Under Review')");
     $stats['resolved_appeals'] = (int) scalarQuery($pdo, "SELECT COUNT(*) FROM application_appeals WHERE Status IN ('Upheld', 'Denied')");
-    $stats['active_waitlist']  = (int) scalarQuery($pdo, "SELECT COUNT(*) FROM application_waitlist WHERE Status IN ('Waitlisted', 'Offered')");
+    $stats['active_waitlist']  = (int) scalarQuery($pdo, "SELECT COUNT(*) FROM application_waitlist WHERE Status IN ('Waiting', 'Waitlisted', 'Offered')");
     $stats['waitlist_offered'] = (int) scalarQuery($pdo, "SELECT COUNT(*) FROM application_waitlist WHERE Status = 'Offered'");
 
     // 6. Documents, Security & Malware Scanning
