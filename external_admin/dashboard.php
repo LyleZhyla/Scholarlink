@@ -66,6 +66,8 @@ include '../includes/external_sidebar.php';
         <p class="text-slate-500 font-medium mt-1">Review applicant data, verify documents, and assign merit scores.</p>
     </header>
 
+    <?php require_once '../includes/admin_action_alerts.php'; renderAdminActionAlerts($pdo, 'External_Admin', $provider_id); ?>
+
     <div class="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8 mb-10">
         
         <div class="bg-white p-6 lg:p-8 rounded-[2rem] border border-slate-200 shadow-sm relative overflow-hidden group">

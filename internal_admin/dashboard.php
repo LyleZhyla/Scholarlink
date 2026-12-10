@@ -109,6 +109,8 @@ try {
         <p class="text-slate-500 font-medium mt-1">Hello, <?= htmlspecialchars($_SESSION['first_name']) ?>! Overview for today.</p>
     </header>
 
+    <?php require_once '../includes/admin_action_alerts.php'; renderAdminActionAlerts($pdo, 'Internal_Admin', (int) ($_SESSION['user_id'] ?? 0)); ?>
+
     <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-8 mb-12">
         <div class="bg-white p-8 rounded-[2rem] border border-slate-200 shadow-sm flex items-center justify-between group transition-all hover:border-blue-400">
             <div>

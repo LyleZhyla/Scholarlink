@@ -65,6 +65,8 @@ try {
         </div>
     </header>
 
+    <?php require_once '../includes/admin_action_alerts.php'; renderAdminActionAlerts($pdo, 'Super_Admin', (int) ($_SESSION['user_id'] ?? 0)); ?>
+
     <div class="mb-10 bg-gradient-to-br from-slate-900 to-slate-800 rounded-[2rem] p-8 lg:p-10 shadow-2xl relative overflow-hidden group">
         <div class="absolute top-0 right-0 w-64 h-64 bg-white/5 rounded-full -translate-y-32 translate-x-32 group-hover:scale-110 transition-transform duration-700"></div>
 

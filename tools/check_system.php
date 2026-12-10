@@ -72,16 +72,18 @@ function pageProblems(array $r): array {
 }
 
 // ---------- Temporary sign-in sessions (deleted at the end) ----------
-$session_dir = ini_get('session.save_path') ?: 'C:\xampp\tmp';
+$session_dir = ini_get('session.save_path') ?: (is_dir('C:\xampp\tmp') ? 'C:\xampp\tmp' : sys_get_temp_dir());
 $made_sessions = [];
 function makeSession(string $role, int $user_id): string {
     global $session_dir, $made_sessions;
     $id = 'hc' . bin2hex(random_bytes(12));
     $data = ['logged_in' => true, 'role' => $role, 'user_id' => $user_id, 'username' => 'healthcheck', 'first_name' => 'Health', 'last_name' => 'Check',
-             'email' => 'healthcheck@example.com', 'last_activity' => time(), 'audit_unlocked_until' => time() + 900];
+             'email' => 'healthcheck@example.com', 'last_activity' => time(), 'login_started_at' => time(), 'audit_unlocked_until' => time() + 900];
     $encoded = '';
     foreach ($data as $k => $v) $encoded .= $k . '|' . serialize($v);
-    file_put_contents(rtrim($session_dir, '/\\') . DIRECTORY_SEPARATOR . "sess_$id", $encoded);
+    $path = rtrim($session_dir, '/\\') . DIRECTORY_SEPARATOR . "sess_$id";
+    file_put_contents($path, $encoded);
+    @chmod($path, 0666);   // allow Apache worker (daemon/www-data) to read+write temporary test session on Linux
     $made_sessions[] = $id;
     return $id;
 }

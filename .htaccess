@@ -13,7 +13,21 @@
     Header always set X-Frame-Options "SAMEORIGIN"
     Header always set X-Content-Type-Options "nosniff"
     Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    # Enable HSTS automatically when served over HTTPS (e.g. https://scholarlink.college)
+    Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains" env=HTTPS
 </IfModule>
+
+# Branded TAU error pages (works on both /scholarlink/ local installs and root live domain)
+<If "%{REQUEST_URI} =~ m#^/scholarlink/#i">
+    ErrorDocument 403 /scholarlink/error.php?code=403
+    ErrorDocument 404 /scholarlink/error.php?code=404
+    ErrorDocument 500 /scholarlink/error.php?code=500
+</If>
+<Else>
+    ErrorDocument 403 /error.php?code=403
+    ErrorDocument 404 /error.php?code=404
+    ErrorDocument 500 /error.php?code=500
+</Else>
 
 # No folder listings (uploads/ used to list every student's documents)
 Options -Indexes

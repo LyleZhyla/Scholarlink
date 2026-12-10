@@ -38,9 +38,59 @@ $docs_stmt = $pdo->prepare("SELECT d.*, dr.DocumentName FROM submitted_document 
 $docs_stmt->execute(['appid' => $app_id]);
 $documents = $docs_stmt->fetchAll();
 
-// PROGRESS HELPERS
-function getProgressWidth($status) { return match($status) { 'Submitted' => 'w-1/4', 'Under Review' => 'w-2/4', 'Shortlisted' => 'w-3/4', 'Approved', 'Rejected' => 'w-full', default => 'w-1/4' }; }
-function getProgressColor($status) { return match($status) { 'Approved' => 'bg-green-500', 'Rejected' => 'bg-red-500', 'Shortlisted' => 'bg-purple-500', 'Under Review' => 'bg-amber-500', default => 'bg-blue-500' }; }
+// Fetch status history timeline & waitlist rank (if waitlisted)
+$timeline = [];
+$waitlist_info = null;
+try {
+    $ver_stmt = $pdo->prepare("SELECT EventType, Status, Notes, CreatedAt FROM application_versions WHERE ApplicationID = ? ORDER BY CreatedAt ASC, VersionID ASC");
+    $ver_stmt->execute([$app_id]);
+    $timeline = $ver_stmt->fetchAll(PDO::FETCH_ASSOC);
+
+    $wl_stmt = $pdo->prepare("SELECT RankPosition, Status, RankingScore FROM application_waitlist WHERE ApplicationID = ? LIMIT 1");
+    $wl_stmt->execute([$app_id]);
+    $waitlist_info = $wl_stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+} catch (Throwable $e) {
+    error_log('View application timeline error: ' . $e->getMessage());
+}
+
+// PROGRESS HELPERS (covers all lifecycle statuses)
+function getProgressWidth($status) {
+    return match($status) {
+        'Draft', 'Pending', 'Submitted', 'For Resubmission' => 'w-1/4',
+        'Under Review' => 'w-2/4',
+        'Shortlisted', 'Scored', 'Waitlisted', 'Waitlist Offered' => 'w-3/4',
+        'Approved', 'Rejected', 'Disqualified', 'Withdrawn', 'Slot Vacated' => 'w-full',
+        default => 'w-1/4',
+    };
+}
+function getProgressColor($status) {
+    return match($status) {
+        'Approved' => 'bg-green-500',
+        'Rejected', 'Disqualified', 'Slot Vacated' => 'bg-red-500',
+        'Withdrawn' => 'bg-slate-400',
+        'Shortlisted', 'Scored' => 'bg-purple-500',
+        'Waitlisted', 'Waitlist Offered' => 'bg-indigo-500',
+        'Under Review', 'For Resubmission' => 'bg-amber-500',
+        default => 'bg-blue-500',
+    };
+}
+function getNextStepBanner(array $app, ?array $wl): ?array {
+    $st = $app['Status'] ?? '';
+    if ($st === 'For Resubmission') {
+        return ['tone' => 'amber', 'title' => 'Action Required: Update Your Submission', 'body' => 'A reviewer requested corrections to your uploaded document(s). Open Edit Application to replace and resubmit.', 'href' => 'edit_application.php?id=' . (int) $app['ApplicationID'], 'cta' => 'Update Application'];
+    }
+    if ($st === 'Waitlisted' && $wl) {
+        return ['tone' => 'indigo', 'title' => 'Ranked Waitlist · Position #' . (int) $wl['RankPosition'], 'body' => 'You qualified for this scholarship, but all current slots are filled. You will be notified automatically if a slot opens.', 'href' => null, 'cta' => null];
+    }
+    if ($st === 'Waitlist Offered') {
+        return ['tone' => 'emerald', 'title' => 'Vacant Slot Offered!', 'body' => 'A scholarship slot opened and has been offered to you. Awaiting final administrator promotion.', 'href' => null, 'cta' => null];
+    }
+    if (in_array($st, ['Rejected', 'Disqualified'], true) && !empty($app['AppealDeadline']) && strtotime($app['AppealDeadline']) >= time()) {
+        return ['tone' => 'red', 'title' => 'Reconsideration Window Open', 'body' => 'You may submit a formal appeal explaining your case until ' . date('M j, Y g:i A', strtotime($app['AppealDeadline'])) . '.', 'href' => 'appeal.php?application_id=' . (int) $app['ApplicationID'], 'cta' => 'Open Appeal Form'];
+    }
+    return null;
+}
+$next_step = getNextStepBanner($application, $waitlist_info);
 ?>
 
 <main class="flex-1 p-5 lg:p-10 lg:ml-72 bg-slate-50/50 min-h-screen transition-all duration-300">
@@ -68,10 +118,12 @@ function getProgressColor($status) { return match($status) { 'Approved' => 'bg-g
         <div class="border-t border-slate-100 pt-6 w-full">
             <div class="flex justify-between text-[9px] lg:text-[10px] font-black uppercase tracking-widest mb-2">
                 <span class="text-blue-600">Submitted</span>
-                <span class="<?= in_array($application['Status'], ['Under Review', 'Shortlisted', 'Approved', 'Rejected']) ? 'text-amber-600' : 'text-slate-300' ?>">Review</span>
-                <span class="<?= in_array($application['Status'], ['Shortlisted', 'Approved', 'Rejected']) ? 'text-purple-600' : 'text-slate-300' ?>">Shortlisted</span>
-                <?php if($application['Status'] === 'Rejected'): ?>
-                    <span class="text-red-600">Rejected</span>
+                <span class="<?= in_array($application['Status'], ['Under Review', 'For Resubmission', 'Shortlisted', 'Scored', 'Waitlisted', 'Waitlist Offered', 'Approved', 'Rejected', 'Disqualified']) ? 'text-amber-600' : 'text-slate-300' ?>">Review</span>
+                <span class="<?= in_array($application['Status'], ['Shortlisted', 'Scored', 'Waitlisted', 'Waitlist Offered', 'Approved', 'Rejected', 'Disqualified']) ? 'text-purple-600' : 'text-slate-300' ?>"><?= in_array($application['Status'], ['Waitlisted', 'Waitlist Offered']) ? 'Waitlisted' : 'Shortlisted' ?></span>
+                <?php if(in_array($application['Status'], ['Rejected', 'Disqualified'])): ?>
+                    <span class="text-red-600"><?= htmlspecialchars($application['Status']) ?></span>
+                <?php elseif($application['Status'] === 'Withdrawn'): ?>
+                    <span class="text-slate-500">Withdrawn</span>
                 <?php else: ?>
                     <span class="<?= $application['Status'] === 'Approved' ? 'text-green-600' : 'text-slate-300' ?>">Approved</span>
                 <?php endif; ?>
@@ -79,6 +131,45 @@ function getProgressColor($status) { return match($status) { 'Approved' => 'bg-g
             <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden flex">
                 <div class="<?= getProgressWidth($application['Status']) ?> <?= getProgressColor($application['Status']) ?> h-full transition-all duration-1000"></div>
             </div>
+
+            <?php if ($next_step):
+                $bannerCls = match($next_step['tone']) {
+                    'amber'   => 'bg-amber-50 border-amber-200 text-amber-900',
+                    'indigo'  => 'bg-indigo-50 border-indigo-200 text-indigo-900',
+                    'emerald' => 'bg-emerald-50 border-emerald-200 text-emerald-900',
+                    default   => 'bg-red-50 border-red-200 text-red-900',
+                };
+            ?>
+                <div class="mt-5 p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-4 <?= $bannerCls ?>">
+                    <div>
+                        <p class="text-xs font-black uppercase tracking-widest"><?= htmlspecialchars($next_step['title']) ?></p>
+                        <p class="text-xs font-medium opacity-85 mt-1"><?= htmlspecialchars($next_step['body']) ?></p>
+                    </div>
+                    <?php if (!empty($next_step['href'])): ?>
+                        <a href="<?= htmlspecialchars($next_step['href']) ?>" class="shrink-0 bg-slate-900 hover:bg-blue-600 text-white px-5 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-widest transition-all text-center"><?= htmlspecialchars($next_step['cta']) ?></a>
+                    <?php endif; ?>
+                </div>
+            <?php endif; ?>
+
+            <?php if (!empty($timeline)): ?>
+                <div class="mt-6 pt-5 border-t border-slate-100">
+                    <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">Application Activity Timeline</p>
+                    <ol class="relative border-l-2 border-slate-200 ml-2 space-y-3">
+                        <?php foreach ($timeline as $ev): ?>
+                            <li class="pl-5 relative">
+                                <span class="w-2.5 h-2.5 rounded-full bg-blue-500 ring-4 ring-white absolute -left-[6px] top-1.5"></span>
+                                <div class="flex flex-wrap items-baseline justify-between gap-2">
+                                    <p class="text-xs font-black text-slate-800"><?= htmlspecialchars($ev['EventType']) ?> <span class="font-bold text-slate-400">· <?= htmlspecialchars($ev['Status']) ?></span></p>
+                                    <time class="text-[11px] font-bold text-slate-400"><?= date('M j, Y g:i A', strtotime($ev['CreatedAt'])) ?></time>
+                                </div>
+                                <?php if (!empty($ev['Notes'])): ?>
+                                    <p class="text-xs text-slate-500 mt-0.5"><?= htmlspecialchars($ev['Notes']) ?></p>
+                                <?php endif; ?>
+                            </li>
+                        <?php endforeach; ?>
+                    </ol>
+                </div>
+            <?php endif; ?>
         </div>
 
         <div class="border-t border-slate-100 pt-8 space-y-6">
