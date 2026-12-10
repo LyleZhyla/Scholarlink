@@ -336,24 +336,30 @@ try {
                     <div><label class="block text-[10px] font-black text-black uppercase tracking-widest mb-2">Description</label><input type="text" name="description" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-5 py-3 font-medium text-black text-sm outline-none focus:border-blue-500 transition-all"></div>
                 </div>
 
-                <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-4">
-                    <div><label class="block text-[10px] font-black text-black uppercase tracking-widest mb-2">Amount (₱)</label><input type="number" name="award_amount" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 font-bold text-black text-sm outline-none focus:border-blue-500 transition-all"></div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div><label class="block text-[11px] font-black text-black uppercase tracking-widest mb-2">Amount (₱)</label><input type="number" name="award_amount" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3.5 font-bold text-black text-sm outline-none focus:border-blue-500 transition-all"></div>
                     <div>
-                        <label class="block text-[10px] font-black text-black uppercase tracking-widest mb-2">Release</label>
-                        <select name="release_frequency" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 font-bold text-black text-sm outline-none focus:border-blue-500 transition-all">
+                        <label class="block text-[11px] font-black text-black uppercase tracking-widest mb-2">Release Frequency</label>
+                        <select name="release_frequency" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3.5 font-bold text-black text-sm outline-none focus:border-blue-500 transition-all cursor-pointer">
                             <option value="Per Semester">Per Semester</option>
                             <option value="Per Year">Per Year</option>
                             <option value="Per Month">Per Month</option>
                             <option value="Upon Completion">Upon Completion</option>
                         </select>
                     </div>
-                    <div><label class="block text-[10px] font-black text-black uppercase tracking-widest mb-2">Slots</label><input type="number" name="slots" min="1" placeholder="Unlimited" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 font-bold text-black text-sm outline-none focus:border-blue-500 transition-all"></div>
-                    <div><label class="block text-[10px] font-black text-black uppercase tracking-widest mb-2">Min. GPA</label><input type="number" step="0.01" name="min_gpa" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 font-bold text-black text-sm outline-none focus:border-blue-500 transition-all"></div>
-                    <div><label class="block text-[10px] font-black text-black uppercase tracking-widest mb-2">Deadline</label><input type="date" name="deadline" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 font-bold text-black text-sm outline-none focus:border-blue-500 transition-all"></div>
-                    <div><label class="block text-[10px] font-black text-black uppercase tracking-widest mb-2">Status</label><select name="status" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 font-bold text-black text-sm outline-none focus:border-blue-500 transition-all"><option value="Active">Active</option><option value="Inactive">Inactive</option></select></div>
-                    <div class="flex items-end">
-                        <button type="button" onclick="addUnifiedField('create-fields-container')" class="w-full h-[46px] bg-blue-100 text-blue-700 rounded-xl font-black text-[11px] uppercase tracking-widest hover:bg-blue-200 transition-all shadow-sm whitespace-nowrap active:scale-95">
-                            + Add Field
+                    <div><label class="block text-[11px] font-black text-black uppercase tracking-widest mb-2">Slots</label><input type="number" name="slots" min="1" placeholder="Unlimited" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3.5 font-bold text-black text-sm outline-none focus:border-blue-500 transition-all"></div>
+                    <div><label class="block text-[11px] font-black text-black uppercase tracking-widest mb-2">Min. GPA</label><input type="number" step="0.01" name="min_gpa" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3.5 font-bold text-black text-sm outline-none focus:border-blue-500 transition-all"></div>
+                    <div><label class="block text-[11px] font-black text-black uppercase tracking-widest mb-2">Deadline</label><input type="date" name="deadline" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3.5 font-bold text-black text-sm outline-none focus:border-blue-500 transition-all"></div>
+                    <div>
+                        <label class="block text-[11px] font-black text-black uppercase tracking-widest mb-2">Status</label>
+                        <select name="status" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3.5 font-bold text-black text-sm outline-none focus:border-blue-500 transition-all cursor-pointer">
+                            <option value="Active">Active</option>
+                            <option value="Inactive">Inactive</option>
+                        </select>
+                    </div>
+                    <div class="sm:col-span-2 flex items-end">
+                        <button type="button" onclick="addUnifiedField('create-fields-container')" class="w-full h-[50px] bg-blue-100 text-blue-700 rounded-xl font-black text-xs uppercase tracking-widest hover:bg-blue-200 transition-all shadow-sm whitespace-nowrap active:scale-95">
+                            + Add Requirement / Criteria Field
                         </button>
                     </div>
                 </div>
@@ -362,24 +368,43 @@ try {
                 <p class="text-[11px] font-bold text-slate-400 -mt-1"><i class="fas fa-circle-info"></i> Add file uploads and grading criteria here. Application questions are designed with <strong class="text-blue-600">Design Form 📝</strong> on the scholarship card.</p>
 
                 <div class="p-5 bg-blue-50/50 border border-blue-100 rounded-2xl flex flex-col gap-4">
-                    <select name="category" class="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 font-bold text-black text-xs lg:text-[11px] uppercase tracking-widest outline-none focus:border-blue-500 transition-all">
-                        <?php foreach (SCHOLARSHIP_CATEGORIES as $cat => $icon): ?>
-                            <option value="<?= htmlspecialchars($cat) ?>"><?= $icon . ' ' . htmlspecialchars($cat) ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                        <select name="scholarship_type" class="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 font-bold text-black text-xs lg:text-[11px] uppercase tracking-widest outline-none focus:border-blue-500 transition-all"><option value="Private">🏢 Private</option><option value="Government">🏛️ Government</option></select>
-                        <select name="gender_req" class="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 font-bold text-black text-xs lg:text-[11px] uppercase tracking-widest outline-none focus:border-blue-500 transition-all"><option value="Any">⚧ Any Gender</option><option value="Female">Female Only</option><option value="Male">Male Only</option></select>
-                        <select name="allows_dual" class="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 font-bold text-black text-xs lg:text-[11px] uppercase tracking-widest outline-none focus:border-blue-500 transition-all">
-                            <option value="No">🚫 No Dual Grants</option>
-                            <option value="Yes">✅ Allow Dual Grants</option>
-                        </select>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-[11px] font-black text-slate-600 uppercase tracking-widest mb-1.5">Category</label>
+                            <select name="category" class="w-full bg-white border border-slate-200 rounded-xl px-4 py-3.5 font-bold text-black text-sm outline-none focus:border-blue-500 transition-all cursor-pointer">
+                                <?php foreach (SCHOLARSHIP_CATEGORIES as $cat => $icon): ?>
+                                    <option value="<?= htmlspecialchars($cat) ?>"><?= $icon . ' ' . htmlspecialchars($cat) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-black text-slate-600 uppercase tracking-widest mb-1.5">Funding Source</label>
+                            <select name="scholarship_type" class="w-full bg-white border border-slate-200 rounded-xl px-4 py-3.5 font-bold text-black text-sm outline-none focus:border-blue-500 transition-all cursor-pointer">
+                                <option value="Private">🏢 Private</option>
+                                <option value="Government">🏛️ Government</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-black text-slate-600 uppercase tracking-widest mb-1.5">Gender Eligibility</label>
+                            <select name="gender_req" class="w-full bg-white border border-slate-200 rounded-xl px-4 py-3.5 font-bold text-black text-sm outline-none focus:border-blue-500 transition-all cursor-pointer">
+                                <option value="Any">⚧ Any Gender</option>
+                                <option value="Female">Female Only</option>
+                                <option value="Male">Male Only</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-black text-slate-600 uppercase tracking-widest mb-1.5">Dual Scholarships</label>
+                            <select name="allows_dual" class="w-full bg-white border border-slate-200 rounded-xl px-4 py-3.5 font-bold text-black text-sm outline-none focus:border-blue-500 transition-all cursor-pointer">
+                                <option value="No">🚫 No Dual Grants</option>
+                                <option value="Yes">✅ Allow Dual Grants</option>
+                            </select>
+                        </div>
                     </div>
 
                     <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                         <div class="md:col-span-2 bg-white border border-blue-200 rounded-xl p-4 shadow-sm flex flex-col">
-                            <h4 class="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-3">🎯 Target Programs</h4>
-                            <div class="flex-1 overflow-y-auto custom-scrollbar grid grid-cols-1 sm:grid-cols-2 gap-2 pr-2" style="max-height: 140px;">
+                            <h4 class="text-[11px] font-black text-slate-500 uppercase tracking-widest mb-3">🎯 Target Programs</h4>
+                            <div class="flex-1 overflow-y-auto custom-scrollbar grid grid-cols-1 sm:grid-cols-2 gap-2 pr-2" style="max-height: 210px;">
                                 <label class="group flex items-start gap-3 p-2.5 bg-slate-50 border border-slate-200 rounded-xl cursor-pointer hover:border-blue-500 hover:bg-blue-50 transition-all">
                                     <input type="checkbox" name="program_ids[]" value="all" class="mt-0.5 w-4 h-4 accent-blue-600 rounded" checked>
                                     <div><span class="block text-[11px] font-black text-blue-600 uppercase tracking-widest leading-tight">🌍 Open to All Programs</span></div>
@@ -394,8 +419,8 @@ try {
                         </div>
 
                         <div class="bg-white border border-blue-200 rounded-xl p-4 shadow-sm flex flex-col">
-                            <h4 class="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-3">📅 Target Years</h4>
-                            <div class="flex-1 overflow-y-auto custom-scrollbar flex flex-col gap-2 pr-2" style="max-height: 140px;">
+                            <h4 class="text-[11px] font-black text-slate-500 uppercase tracking-widest mb-3">📅 Target Years</h4>
+                            <div class="flex-1 overflow-y-auto custom-scrollbar flex flex-col gap-2 pr-2" style="max-height: 210px;">
                                 <label class="group flex items-center gap-3 p-2.5 bg-slate-50 border border-slate-200 rounded-xl cursor-pointer hover:border-blue-500 hover:bg-blue-50 transition-all">
                                     <input type="checkbox" name="year_levels[]" value="all" class="w-4 h-4 accent-blue-600 rounded" checked>
                                     <span class="text-[10px] font-black text-blue-600 uppercase tracking-widest">🌍 Any Year</span>
@@ -442,24 +467,30 @@ try {
                     <div><label class="block text-[10px] font-black text-black uppercase tracking-widest mb-2">Description</label><input type="text" name="description" id="edit_desc" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-5 py-3 font-medium text-black text-sm outline-none focus:border-blue-500 transition-all"></div>
                 </div>
 
-                <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-4">
-                    <div><label class="block text-[10px] font-black text-black uppercase tracking-widest mb-2">Amount (₱)</label><input type="number" name="award_amount" id="edit_amount" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 font-bold text-black text-sm outline-none focus:border-blue-500 transition-all"></div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div><label class="block text-[11px] font-black text-black uppercase tracking-widest mb-2">Amount (₱)</label><input type="number" name="award_amount" id="edit_amount" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3.5 font-bold text-black text-sm outline-none focus:border-blue-500 transition-all"></div>
                     <div>
-                        <label class="block text-[10px] font-black text-black uppercase tracking-widest mb-2">Release</label>
-                        <select name="release_frequency" id="edit_release" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 font-bold text-black text-sm outline-none focus:border-blue-500 transition-all">
+                        <label class="block text-[11px] font-black text-black uppercase tracking-widest mb-2">Release Frequency</label>
+                        <select name="release_frequency" id="edit_release" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3.5 font-bold text-black text-sm outline-none focus:border-blue-500 transition-all cursor-pointer">
                             <option value="Per Semester">Per Semester</option>
                             <option value="Per Year">Per Year</option>
                             <option value="Per Month">Per Month</option>
                             <option value="Upon Completion">Upon Completion</option>
                         </select>
                     </div>
-                    <div><label class="block text-[10px] font-black text-black uppercase tracking-widest mb-2">Slots</label><input type="number" name="slots" id="edit_slots" min="1" placeholder="Unlimited" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 font-bold text-black text-sm outline-none focus:border-blue-500 transition-all"></div>
-                    <div><label class="block text-[10px] font-black text-black uppercase tracking-widest mb-2">Min. GPA</label><input type="number" step="0.01" name="min_gpa" id="edit_gpa" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 font-bold text-black text-sm outline-none focus:border-blue-500 transition-all"></div>
-                    <div><label class="block text-[10px] font-black text-black uppercase tracking-widest mb-2">Deadline</label><input type="date" name="deadline" id="edit_deadline" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 font-bold text-black text-sm outline-none focus:border-blue-500 transition-all"></div>
-                    <div><label class="block text-[10px] font-black text-black uppercase tracking-widest mb-2">Status</label><select name="status" id="edit_status" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 font-bold text-black text-sm outline-none focus:border-blue-500 transition-all"><option value="Active">Active</option><option value="Inactive">Inactive</option></select></div>
-                    <div class="flex items-end">
-                        <button type="button" onclick="addUnifiedField('edit-fields-container')" class="w-full h-[46px] bg-blue-100 text-blue-700 rounded-xl font-black text-[11px] uppercase tracking-widest hover:bg-blue-200 transition-all shadow-sm whitespace-nowrap active:scale-95">
-                            + Add Field
+                    <div><label class="block text-[11px] font-black text-black uppercase tracking-widest mb-2">Slots</label><input type="number" name="slots" id="edit_slots" min="1" placeholder="Unlimited" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3.5 font-bold text-black text-sm outline-none focus:border-blue-500 transition-all"></div>
+                    <div><label class="block text-[11px] font-black text-black uppercase tracking-widest mb-2">Min. GPA</label><input type="number" step="0.01" name="min_gpa" id="edit_gpa" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3.5 font-bold text-black text-sm outline-none focus:border-blue-500 transition-all"></div>
+                    <div><label class="block text-[11px] font-black text-black uppercase tracking-widest mb-2">Deadline</label><input type="date" name="deadline" id="edit_deadline" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3.5 font-bold text-black text-sm outline-none focus:border-blue-500 transition-all"></div>
+                    <div>
+                        <label class="block text-[11px] font-black text-black uppercase tracking-widest mb-2">Status</label>
+                        <select name="status" id="edit_status" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3.5 font-bold text-black text-sm outline-none focus:border-blue-500 transition-all cursor-pointer">
+                            <option value="Active">Active</option>
+                            <option value="Inactive">Inactive</option>
+                        </select>
+                    </div>
+                    <div class="sm:col-span-2 flex items-end">
+                        <button type="button" onclick="addUnifiedField('edit-fields-container')" class="w-full h-[50px] bg-blue-100 text-blue-700 rounded-xl font-black text-xs uppercase tracking-widest hover:bg-blue-200 transition-all shadow-sm whitespace-nowrap active:scale-95">
+                            + Add Requirement / Criteria Field
                         </button>
                     </div>
                 </div>
@@ -468,24 +499,43 @@ try {
                 <p class="text-[11px] font-bold text-slate-400 -mt-1"><i class="fas fa-circle-info"></i> Add file uploads and grading criteria here. Application questions are designed with <strong class="text-blue-600">Design Form 📝</strong> on the scholarship card.</p>
 
                 <div class="p-5 bg-blue-50/50 border border-blue-100 rounded-2xl flex flex-col gap-4">
-                    <select name="category" id="edit_category" class="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 font-bold text-black text-xs lg:text-[11px] uppercase tracking-widest outline-none focus:border-blue-500 transition-all">
-                        <?php foreach (SCHOLARSHIP_CATEGORIES as $cat => $icon): ?>
-                            <option value="<?= htmlspecialchars($cat) ?>"><?= $icon . ' ' . htmlspecialchars($cat) ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                        <select name="scholarship_type" id="edit_type" class="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 font-bold text-black text-xs lg:text-[11px] uppercase tracking-widest outline-none focus:border-blue-500 transition-all"><option value="Private">🏢 Private</option><option value="Government">🏛️ Government</option></select>
-                        <select name="gender_req" id="edit_gender" class="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 font-bold text-black text-xs lg:text-[11px] uppercase tracking-widest outline-none focus:border-blue-500 transition-all"><option value="Any">⚧ Any Gender</option><option value="Female">Female Only</option><option value="Male">Male Only</option></select>
-                        <select name="allows_dual" id="edit_dual" class="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 font-bold text-black text-xs lg:text-[11px] uppercase tracking-widest outline-none focus:border-blue-500 transition-all">
-                            <option value="No">🚫 No Dual Grants</option>
-                            <option value="Yes">✅ Allow Dual Grants</option>
-                        </select>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-[11px] font-black text-slate-600 uppercase tracking-widest mb-1.5">Category</label>
+                            <select name="category" id="edit_category" class="w-full bg-white border border-slate-200 rounded-xl px-4 py-3.5 font-bold text-black text-sm outline-none focus:border-blue-500 transition-all cursor-pointer">
+                                <?php foreach (SCHOLARSHIP_CATEGORIES as $cat => $icon): ?>
+                                    <option value="<?= htmlspecialchars($cat) ?>"><?= $icon . ' ' . htmlspecialchars($cat) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-black text-slate-600 uppercase tracking-widest mb-1.5">Funding Source</label>
+                            <select name="scholarship_type" id="edit_type" class="w-full bg-white border border-slate-200 rounded-xl px-4 py-3.5 font-bold text-black text-sm outline-none focus:border-blue-500 transition-all cursor-pointer">
+                                <option value="Private">🏢 Private</option>
+                                <option value="Government">🏛️ Government</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-black text-slate-600 uppercase tracking-widest mb-1.5">Gender Eligibility</label>
+                            <select name="gender_req" id="edit_gender" class="w-full bg-white border border-slate-200 rounded-xl px-4 py-3.5 font-bold text-black text-sm outline-none focus:border-blue-500 transition-all cursor-pointer">
+                                <option value="Any">⚧ Any Gender</option>
+                                <option value="Female">Female Only</option>
+                                <option value="Male">Male Only</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-black text-slate-600 uppercase tracking-widest mb-1.5">Dual Scholarships</label>
+                            <select name="allows_dual" id="edit_dual" class="w-full bg-white border border-slate-200 rounded-xl px-4 py-3.5 font-bold text-black text-sm outline-none focus:border-blue-500 transition-all cursor-pointer">
+                                <option value="No">🚫 No Dual Grants</option>
+                                <option value="Yes">✅ Allow Dual Grants</option>
+                            </select>
+                        </div>
                     </div>
                     
                     <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                         <div class="md:col-span-2 bg-white border border-blue-200 rounded-xl p-4 shadow-sm flex flex-col">
-                            <h4 class="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-3">🎯 Target Programs</h4>
-                            <div class="flex-1 overflow-y-auto custom-scrollbar grid grid-cols-1 sm:grid-cols-2 gap-2 pr-2" style="max-height: 140px;">
+                            <h4 class="text-[11px] font-black text-slate-500 uppercase tracking-widest mb-3">🎯 Target Programs</h4>
+                            <div class="flex-1 overflow-y-auto custom-scrollbar grid grid-cols-1 sm:grid-cols-2 gap-2 pr-2" style="max-height: 210px;">
                                 <label class="group flex items-start gap-3 p-2.5 bg-slate-50 border border-slate-200 rounded-xl cursor-pointer hover:border-blue-500 hover:bg-blue-50 transition-all">
                                     <input type="checkbox" name="program_ids[]" value="all" class="mt-0.5 w-4 h-4 accent-blue-600 rounded">
                                     <div><span class="block text-[11px] font-black text-blue-600 uppercase tracking-widest leading-tight">🌍 Open to All Programs</span></div>
@@ -500,8 +550,8 @@ try {
                         </div>
 
                         <div class="bg-white border border-blue-200 rounded-xl p-4 shadow-sm flex flex-col">
-                            <h4 class="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-3">📅 Target Years</h4>
-                            <div class="flex-1 overflow-y-auto custom-scrollbar flex flex-col gap-2 pr-2" style="max-height: 140px;">
+                            <h4 class="text-[11px] font-black text-slate-500 uppercase tracking-widest mb-3">📅 Target Years</h4>
+                            <div class="flex-1 overflow-y-auto custom-scrollbar flex flex-col gap-2 pr-2" style="max-height: 210px;">
                                 <label class="group flex items-center gap-3 p-2.5 bg-slate-50 border border-slate-200 rounded-xl cursor-pointer hover:border-blue-500 hover:bg-blue-50 transition-all">
                                     <input type="checkbox" name="year_levels[]" value="all" class="w-4 h-4 accent-blue-600 rounded" checked>
                                     <span class="text-[10px] font-black text-blue-600 uppercase tracking-widest">🌍 Any Year</span>
@@ -586,7 +636,7 @@ try {
         inputWrapper.appendChild(nameInput);
 
         const typeWrapper = document.createElement('div');
-        typeWrapper.className = 'w-full sm:w-60 shrink-0'; 
+        typeWrapper.className = 'w-full sm:w-64 shrink-0'; 
         
         const groups = [
             {
@@ -608,7 +658,7 @@ try {
             ? `onchange="if(this.value.startsWith('Auto_')) { document.getElementById('${inputId}').value = this.options[this.selectedIndex].text.replace('Auto: ', ''); document.getElementById('${inputId}').classList.add('bg-blue-50', 'text-blue-700'); } else { document.getElementById('${inputId}').classList.remove('bg-blue-50', 'text-blue-700'); }"` 
             : `onchange="window.handleTypeChange && window.handleTypeChange(this, '${mappedType}')"`;
 
-        let selectHtml = `<select name="${typeNameAttr}" ${autoChangeLogic} class="w-full bg-white border border-slate-200 rounded-xl px-3 py-3 font-bold text-xs uppercase tracking-widest outline-none focus:border-blue-500 cursor-pointer shadow-sm">`;
+        let selectHtml = `<select name="${typeNameAttr}" ${autoChangeLogic} class="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 font-bold text-sm outline-none focus:border-blue-500 cursor-pointer shadow-sm">`;
         
         groups.forEach(g => {
             selectHtml += `<optgroup label="${g.label}">`;
