@@ -2,8 +2,9 @@
 session_start();
 require '../includes/db_connect.php'; 
 
-// ✨ Include your existing email config!
-require_once '../includes/email_config.php'; 
+// ✨ Include your existing email config & chatbot cache helper!
+require_once '../includes/email_config.php';
+require_once '../includes/chatbot_cache.php'; 
 
 header('Content-Type: application/json');
 
@@ -123,9 +124,53 @@ if ($user_role === 'Student' && $user_id) {
 }
 
 // ==========================================
-// 2. CONVERSATIONAL MEMORY & GEMINI 3.5 VISION
+// 2. STRICT ROLE-BASED NAVIGATION MAP
+// ==========================================
+// The pages each role can open (paths from the ScholarLink folder, as in each portal's menu). Buttons the AI
+// or cache makes are checked against this list before replying (chatLinkTarget), so no dead links are ever shown.
+$nav_pages = [
+    'Guest' => ['Home' => 'index.php', 'Sign in or register' => 'student_login.php', 'Data privacy notice' => 'privacy.php'],
+    'Student' => ['Dashboard' => 'student/dashboard.php', 'Scholarships (matched programs)' => 'student/programs.php', 'My applications' => 'student/applications.php',
+        'Requirements (upload documents)' => 'student/requirements.php', 'Document vault' => 'student/vault.php', 'Benefits' => 'student/benefits.php',
+        'Messages' => 'student/messages.php', 'Notifications' => 'student/notifications.php', 'Profile' => 'student/profile.php', 'Privacy requests' => 'student/privacy_requests.php'],
+    'Internal_Admin' => ['Dashboard' => 'internal_admin/dashboard.php', 'Scholarships' => 'internal_admin/programs.php',
+        'Masterlist (applications, Evaluation Center, waitlist)' => 'internal_admin/manage_applications.php', 'Renewals' => 'internal_admin/manage_renewals.php',
+        'Appeals' => 'internal_admin/appeals.php', 'Benefits' => 'internal_admin/benefits.php', 'Reports (Annex 1 and sponsor reports)' => 'internal_admin/reports.php', 'Student messages (inbox)' => 'internal_admin/messages.php'],
+    'External_Admin' => ['Overview' => 'external_admin/dashboard.php', 'Scholarships (create and edit programs)' => 'external_admin/scholarships.php',
+        'Masterlist (applications, Evaluation Center, waitlist)' => 'external_admin/manage_applications.php', 'Verify documents' => 'external_admin/verify.php',
+        'Score applicants' => 'external_admin/score.php', 'Reports' => 'external_admin/reports.php', 'Appeals' => 'external_admin/appeals.php', 'Benefits' => 'external_admin/benefits.php'],
+    'Super_Admin' => ['Dashboard' => 'super_admin/dashboard.php', 'Manage scholarships' => 'super_admin/scholarships.php',
+        'Manage applications (Evaluation Center, waitlist)' => 'super_admin/manage_applications.php', 'Users' => 'super_admin/users.php',
+        'Profile requests' => 'super_admin/profile_requests.php', 'Appeals' => 'super_admin/appeals.php', 'Benefits' => 'super_admin/benefits.php',
+        'Audit logs' => 'super_admin/logs.php', 'Security (session timeout, passwords, 2FA)' => 'super_admin/security.php',
+        'Privacy lifecycle' => 'super_admin/privacy_lifecycle.php', 'Database and backups' => 'super_admin/database.php'],
+];
+$role_pages = $nav_pages[$user_role] ?? $nav_pages['Guest'];
+
+// The page a [GOTO:...] button may open, or null: one of this role's pages (matched exactly, or by its file name)
+function chatLinkTarget(string $path, array $role_pages): ?string {
+    $path = trim(html_entity_decode($path));
+    $path = preg_replace('#^https?://[^/]+#i', '', $path);
+    $path = preg_replace('#^/*(scholarlink/)?#i', '', $path);
+    $path = preg_replace('#^(\.\./)+#', '', $path);
+    $path = strtok($path, '?#');
+    if (in_array($path, $role_pages, true)) return $path;
+    foreach ($role_pages as $page) if (basename($page) === basename((string) $path)) return $page;
+    return null;
+}
+
+function sanitizeChatGotoTags(string $reply, array $role_pages): string {
+    return (string) preg_replace_callback('/\[GOTO:([^\]]*)\]/', function ($m) use ($role_pages) {
+        $target = chatLinkTarget($m[1], $role_pages);
+        return $target ? "[GOTO:$target]" : '';
+    }, $reply);
+}
+
+// ==========================================
+// 3. CONVERSATIONAL MEMORY & GEMINI 3.5 VISION
 // ==========================================
 if (!isset($_SESSION['chat_history'])) { $_SESSION['chat_history'] = []; }
+$prior_history_count = count($_SESSION['chat_history']);
 
 $has_image = isset($_FILES['image']) && $_FILES['image']['error'] === UPLOAD_ERR_OK;
 $current_user_parts = [];
@@ -168,6 +213,48 @@ $live_payload_history[] = ["role" => "user", "parts" => $current_user_parts];
 // Save clean text to session memory
 $_SESSION['chat_history'][] = ["role" => "user", "parts" => [["text" => $text_for_memory]]];
 if (count($_SESSION['chat_history']) > 6) { $_SESSION['chat_history'] = array_slice($_SESSION['chat_history'], -6); }
+
+// ==========================================
+// 3B. ZERO-API CACHE & LOCAL DB INTERCEPTOR (SAVES GEMINI API BUDGET)
+// ==========================================
+$is_personal_q = chatbotIsPersonalQuestion($user_message, $prior_history_count);
+if (!$has_image) {
+    $cache_hit = null;
+
+    // 1. Live per-student DB answers (missing docs, matched grants, status, open deadlines) — 0 API calls, never shared
+    $local_hit = chatbotLocalLiveResponse($pdo, $user_role, $user_id ? (int) $user_id : null, $first_name, $user_message);
+    if ($local_hit !== null) {
+        $cache_hit = $local_hit;
+    }
+
+    // 2. Verified pre-seeded ScholarLink FAQs (safe for all users of this role, except human/email requests)
+    if ($cache_hit === null && !preg_match('/\b(email|send|talk to|speak to|human|live chat)\b/i', $user_message)) {
+        $faq_hit = chatbotLookupCache($pdo, $user_role, $user_message, 'FAQ');
+        if ($faq_hit !== null) {
+            $cache_hit = $faq_hit;
+        }
+    }
+
+    // 3. Previously cached general AI answers from other students/users (strictly non-personal questions only)
+    if ($cache_hit === null && !$is_personal_q) {
+        $ai_cache_hit = chatbotLookupCache($pdo, $user_role, $user_message, 'AI_Cache');
+        if ($ai_cache_hit !== null) {
+            $cache_hit = $ai_cache_hit;
+        }
+    }
+
+    if ($cache_hit !== null) {
+        $bot_reply = sanitizeChatGotoTags($cache_hit['reply'], $role_pages);
+        $_SESSION['chat_history'][] = ["role" => "model", "parts" => [["text" => $bot_reply]]];
+        echo json_encode([
+            'reply'        => $bot_reply,
+            'human_mode'   => !empty($_SESSION['human_mode']),
+            'cached'       => true,
+            'cache_source' => $cache_hit['source'],
+        ]);
+        exit;
+    }
+}
 
 // ==========================================
 // 3. ENHANCED KNOWLEDGE RETRIEVAL
@@ -316,44 +403,11 @@ try {
 }
 
 // ==========================================
-// 4. STRICT ROLE-BASED NAVIGATION MAP
+// 4. ROLE-BASED NAVIGATION GUIDE FOR PROMPT
 // ==========================================
-// The pages each role can open (paths from the ScholarLink folder, as in each portal's menu). Buttons the AI
-// makes are checked against this list after it answers (chatLinkTarget), so it can never send anyone to a page that doesn't exist.
-$nav_pages = [
-    'Guest' => ['Home' => 'index.php', 'Sign in or register' => 'student_login.php', 'Data privacy notice' => 'privacy.php'],
-    'Student' => ['Dashboard' => 'student/dashboard.php', 'Scholarships (matched programs)' => 'student/programs.php', 'My applications' => 'student/applications.php',
-        'Requirements (upload documents)' => 'student/requirements.php', 'Document vault' => 'student/vault.php', 'Benefits' => 'student/benefits.php',
-        'Messages' => 'student/messages.php', 'Notifications' => 'student/notifications.php', 'Profile' => 'student/profile.php', 'Privacy requests' => 'student/privacy_requests.php'],
-    'Internal_Admin' => ['Dashboard' => 'internal_admin/dashboard.php', 'Scholarships' => 'internal_admin/programs.php',
-        'Masterlist (applications, Evaluation Center, waitlist)' => 'internal_admin/manage_applications.php', 'Renewals' => 'internal_admin/manage_renewals.php',
-        'Appeals' => 'internal_admin/appeals.php', 'Benefits' => 'internal_admin/benefits.php', 'Reports (Annex 1 and sponsor reports)' => 'internal_admin/reports.php', 'Student messages (inbox)' => 'internal_admin/messages.php'],
-    'External_Admin' => ['Overview' => 'external_admin/dashboard.php', 'Scholarships (create and edit programs)' => 'external_admin/scholarships.php',
-        'Masterlist (applications, Evaluation Center, waitlist)' => 'external_admin/manage_applications.php', 'Verify documents' => 'external_admin/verify.php',
-        'Score applicants' => 'external_admin/score.php', 'Reports' => 'external_admin/reports.php', 'Appeals' => 'external_admin/appeals.php', 'Benefits' => 'external_admin/benefits.php'],
-    'Super_Admin' => ['Dashboard' => 'super_admin/dashboard.php', 'Manage scholarships' => 'super_admin/scholarships.php',
-        'Manage applications (Evaluation Center, waitlist)' => 'super_admin/manage_applications.php', 'Users' => 'super_admin/users.php',
-        'Profile requests' => 'super_admin/profile_requests.php', 'Appeals' => 'super_admin/appeals.php', 'Benefits' => 'super_admin/benefits.php',
-        'Audit logs' => 'super_admin/logs.php', 'Security (session timeout, passwords, 2FA)' => 'super_admin/security.php',
-        'Privacy lifecycle' => 'super_admin/privacy_lifecycle.php', 'Database and backups' => 'super_admin/database.php'],
-];
-$role_pages = $nav_pages[$user_role] ?? $nav_pages['Guest'];
-
 $nav_guide = "AVAILABLE PAGES FOR YOUR ROLE ($user_role):\n";
 foreach ($role_pages as $label => $path) $nav_guide .= "- $label: [GOTO:$path]\n";
 $nav_guide .= "\nCRITICAL RULE: A [GOTO:...] button may only use one of the exact paths listed above, written exactly as shown. Never make up a page or change a path.";
-
-// The page a [GOTO:...] button may open, or null: one of this role's pages (matched exactly, or by its file name)
-function chatLinkTarget(string $path, array $role_pages): ?string {
-    $path = trim(html_entity_decode($path));
-    $path = preg_replace('#^https?://[^/]+#i', '', $path);
-    $path = preg_replace('#^/*(scholarlink/)?#i', '', $path);
-    $path = preg_replace('#^(\.\./)+#', '', $path);
-    $path = strtok($path, '?#');
-    if (in_array($path, $role_pages, true)) return $path;
-    foreach ($role_pages as $page) if (basename($page) === basename((string) $path)) return $page;
-    return null;
-}
 
 // ==========================================
 // 5. PROMPT INSTRUCTIONS & API CONNECTION
@@ -391,6 +445,7 @@ curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, $verify_tls);
 curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, $verify_tls ? 2 : 0);
 
 $response = curl_exec($ch);
+$api_succeeded = false;
 
 if (curl_errno($ch)) {
     $bot_reply = "System Network Error: " . curl_error($ch);
@@ -399,18 +454,22 @@ if (curl_errno($ch)) {
     
     if (isset($result['error'])) {
         $bot_reply = "Google API Error: " . $result['error']['message'];
+    } elseif (!empty($result['candidates'][0]['content']['parts'][0]['text'])) {
+        $bot_reply = $result['candidates'][0]['content']['parts'][0]['text'];
+        $api_succeeded = true;
     } else {
-        $bot_reply = $result['candidates'][0]['content']['parts'][0]['text'] ?? "Connection Error. No valid response from AI.";
+        $bot_reply = "Connection Error. No valid response from AI.";
     }
 }
 curl_close($ch);
 
-$bot_reply = str_replace('**', '"', $bot_reply); 
 // Buttons go only to real pages of this role; anything else is dropped (the answer's text stays)
-$bot_reply = preg_replace_callback('/\[GOTO:([^\]]*)\]/', function ($m) use ($role_pages) {
-    $target = chatLinkTarget($m[1], $role_pages);
-    return $target ? "[GOTO:$target]" : '';
-}, $bot_reply);
+$bot_reply = sanitizeChatGotoTags($bot_reply, $role_pages);
+
+// Auto-store verified general AI answers in MariaDB so the next student asking the same question uses 0 API calls
+if ($api_succeeded && !$has_image && !$is_personal_q) {
+    chatbotStoreCache($pdo, $user_role, $user_message, $bot_reply, $first_name, 30);
+}
 
 $_SESSION['chat_history'][] = ["role" => "model", "parts" => [["text" => $bot_reply]]];
 
@@ -420,4 +479,4 @@ if (strpos($bot_reply, '[ACTION:TRANSFER_TO_HUMAN]') !== false) {
     $_SESSION['human_mode'] = true;
 }
 
-echo json_encode(['reply' => $bot_reply, 'human_mode' => !empty($_SESSION['human_mode'])]);
+echo json_encode(['reply' => $bot_reply, 'human_mode' => !empty($_SESSION['human_mode']), 'cached' => false]);

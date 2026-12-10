@@ -17,6 +17,13 @@ switch ($user_role) {
             ['label' => '🚀 Application Steps', 'msg' => 'How do I apply for a scholarship? Please give me the steps.', 'force_ai' => true, 'style' => 'bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border-emerald-200'],
             ['label' => '📋 Missing Docs', 'msg' => 'What are my missing documents?', 'force_ai' => true, 'style' => 'bg-slate-100 hover:bg-slate-900 text-slate-700 hover:text-white border-slate-200'],
             ['label' => '🎯 Matched Grants', 'msg' => 'What scholarships match my course and GPA?', 'force_ai' => true, 'style' => 'bg-blue-50 hover:bg-blue-600 text-blue-700 hover:text-white border-blue-200'],
+            ['label' => '📊 My Status', 'msg' => 'What is my application status?', 'force_ai' => true, 'style' => 'bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white border-indigo-200'],
+            ['label' => '📄 Required Docs', 'msg' => 'What general documents are required to apply for scholarships?', 'force_ai' => true, 'style' => 'bg-slate-100 hover:bg-slate-900 text-slate-700 hover:text-white border-slate-200'],
+            ['label' => '📅 Deadlines', 'msg' => 'When are the scholarship application deadlines?', 'force_ai' => true, 'style' => 'bg-teal-50 hover:bg-teal-600 text-teal-700 hover:text-white border-teal-200'],
+            ['label' => '⚖️ How to Appeal', 'msg' => 'How do I submit an appeal if my application was rejected?', 'force_ai' => true, 'style' => 'bg-amber-50 hover:bg-amber-600 text-amber-700 hover:text-white border-amber-200'],
+            ['label' => '⏳ Waitlist Info', 'msg' => 'What happens if a scholarship is full? How does the waitlist work?', 'force_ai' => true, 'style' => 'bg-purple-50 hover:bg-purple-600 text-purple-700 hover:text-white border-purple-200'],
+            ['label' => '🔄 Renewals', 'msg' => 'How do I renew my scholarship for the next semester?', 'force_ai' => true, 'style' => 'bg-cyan-50 hover:bg-cyan-600 text-cyan-700 hover:text-white border-cyan-200'],
+            ['label' => '💰 Benefits', 'msg' => 'How do I check my scholarship benefits and disbursement releases?', 'force_ai' => true, 'style' => 'bg-green-50 hover:bg-green-600 text-green-700 hover:text-white border-green-200'],
             ['label' => '👨‍💼 Talk to Admin', 'msg' => 'I want to talk to a human admin please.', 'force_ai' => false, 'style' => 'bg-amber-50 hover:bg-amber-500 text-amber-700 hover:text-white border-amber-200']
         ];
         break;
@@ -24,6 +31,8 @@ switch ($user_role) {
     case 'Internal_Admin':
         $quick_chips = [
             ['label' => '📋 Pending Applications', 'msg' => 'How do I review and shortlist pending student applications?', 'force_ai' => true, 'style' => 'bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border-emerald-200'],
+            ['label' => '⚖️ Appeals & Waitlist', 'msg' => 'How do I review student appeals and promote waitlisted applicants?', 'force_ai' => true, 'style' => 'bg-amber-50 hover:bg-amber-600 text-amber-700 hover:text-white border-amber-200'],
+            ['label' => '🔄 Renewals', 'msg' => 'How do I verify semester renewal COR submissions?', 'force_ai' => true, 'style' => 'bg-purple-50 hover:bg-purple-600 text-purple-700 hover:text-white border-purple-200'],
             ['label' => '📊 OSSD Reports', 'msg' => 'Where can I export Annex 1 and sponsor reports?', 'force_ai' => true, 'style' => 'bg-blue-50 hover:bg-blue-600 text-blue-700 hover:text-white border-blue-200'],
             ['label' => '💬 Student Inbox', 'msg' => 'Show me how to reply to student messages in my inbox.', 'force_ai' => true, 'style' => 'bg-slate-100 hover:bg-slate-900 text-slate-700 hover:text-white border-slate-200']
         ];
@@ -32,8 +41,9 @@ switch ($user_role) {
     case 'External_Admin':
         $quick_chips = [
             ['label' => '⭐ Score Applicants', 'msg' => 'How do I evaluate and score applicants under my grant?', 'force_ai' => true, 'style' => 'bg-purple-50 hover:bg-purple-600 text-purple-700 hover:text-white border-purple-200'],
-            ['label' => '📂 Document Vault', 'msg' => 'How do I verify student document uploads?', 'force_ai' => true, 'style' => 'bg-blue-50 hover:bg-blue-600 text-blue-700 hover:text-white border-blue-200'],
-            ['label' => '➕ Launch Program', 'msg' => 'How do I create and customize a scholarship program?', 'force_ai' => true, 'style' => 'bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border-emerald-200']
+            ['label' => '📂 Verify Docs', 'msg' => 'How do I verify student document uploads?', 'force_ai' => true, 'style' => 'bg-blue-50 hover:bg-blue-600 text-blue-700 hover:text-white border-blue-200'],
+            ['label' => '➕ Launch Program', 'msg' => 'How do I create and customize a scholarship program?', 'force_ai' => true, 'style' => 'bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border-emerald-200'],
+            ['label' => '⚖️ Appeals & Waitlist', 'msg' => 'How do I review appeals and manage my scholarship waitlist?', 'force_ai' => true, 'style' => 'bg-amber-50 hover:bg-amber-600 text-amber-700 hover:text-white border-amber-200']
         ];
         break;
 
@@ -41,7 +51,8 @@ switch ($user_role) {
         $quick_chips = [
             ['label' => '📜 Audit Logs', 'msg' => 'Where can I track administrative actions and filter audit logs?', 'force_ai' => true, 'style' => 'bg-slate-100 hover:bg-slate-900 text-slate-700 hover:text-white border-slate-200'],
             ['label' => '🛡️ Security & 2FA', 'msg' => 'How do I change session timeouts and strict password policies?', 'force_ai' => true, 'style' => 'bg-red-50 hover:bg-red-600 text-red-700 hover:text-white border-red-200'],
-            ['label' => '💾 Backups', 'msg' => 'How do I manage database backups and restore points?', 'force_ai' => true, 'style' => 'bg-blue-50 hover:bg-blue-600 text-blue-700 hover:text-white border-blue-200']
+            ['label' => '💾 Backups', 'msg' => 'How do I manage database backups and restore points?', 'force_ai' => true, 'style' => 'bg-blue-50 hover:bg-blue-600 text-blue-700 hover:text-white border-blue-200'],
+            ['label' => '👤 Profile & Appeals', 'msg' => 'How do I review student profile change requests and appeals?', 'force_ai' => true, 'style' => 'bg-amber-50 hover:bg-amber-600 text-amber-700 hover:text-white border-amber-200']
         ];
         break;
 
@@ -51,7 +62,10 @@ switch ($user_role) {
         $quick_chips = [
             ['label' => '🎓 What is ScholarLink?', 'msg' => 'What is ScholarLink and what scholarships are offered at TAU?', 'force_ai' => true, 'style' => 'bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border-emerald-200'],
             ['label' => '📝 How to Register', 'msg' => 'How can a new student register an account?', 'force_ai' => true, 'style' => 'bg-blue-50 hover:bg-blue-600 text-blue-700 hover:text-white border-blue-200'],
-            ['label' => '📄 Required Documents', 'msg' => 'What general documents are required to apply for scholarships?', 'force_ai' => true, 'style' => 'bg-slate-100 hover:bg-slate-900 text-slate-700 hover:text-white border-slate-200']
+            ['label' => '🚀 How to Apply', 'msg' => 'How do I apply for a scholarship at TAU?', 'force_ai' => true, 'style' => 'bg-teal-50 hover:bg-teal-600 text-teal-700 hover:text-white border-teal-200'],
+            ['label' => '📄 Required Documents', 'msg' => 'What general documents are required to apply for scholarships?', 'force_ai' => true, 'style' => 'bg-slate-100 hover:bg-slate-900 text-slate-700 hover:text-white border-slate-200'],
+            ['label' => '✅ Eligibility', 'msg' => 'Who is eligible to apply for TAU scholarships?', 'force_ai' => true, 'style' => 'bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white border-indigo-200'],
+            ['label' => '📅 Deadlines', 'msg' => 'When are the scholarship application deadlines?', 'force_ai' => true, 'style' => 'bg-amber-50 hover:bg-amber-600 text-amber-700 hover:text-white border-amber-200']
         ];
         break;
 }
@@ -446,12 +460,16 @@ switch ($user_role) {
             // ✨ BEAUTIFIED LINK BUTTONS FOR NAVIGATION
             formattedBotText = formattedBotText.replace(/\[GOTO:([A-Za-z0-9_\/.-]+)\]/g, (m, path) => '<button onclick="window.location.href=\'' + basePath + path.replace(/^\/+/, '') + '\'" class="mt-2.5 text-[10px] font-black uppercase tracking-widest bg-emerald-600 text-white hover:bg-slate-900 px-3.5 py-2.5 rounded-xl transition-all shadow-sm active:scale-95 flex items-center justify-center gap-1.5 w-full">Open Page <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg></button>').replace(/\[GOTO:[^\]]*\]/g, '');
             
+            const instantBadge = data.cached
+                ? '<span class="ml-1.5 px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-600 text-[8px] font-black uppercase tracking-widest" title="Served from local database (0 AI API credits used)">⚡ Instant</span>'
+                : '';
+
             msgDiv.innerHTML = `
                 <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-700 flex items-center justify-center text-white shadow-md shadow-emerald-600/20 shrink-0 text-sm">
                     🐃
                 </div>
                 <div class="bg-white border border-slate-200/80 border-l-4 border-l-emerald-500 p-4 rounded-2xl rounded-tl-sm text-sm text-slate-700 shadow-sm flex flex-col gap-1 items-start w-full max-w-[85%]">
-                    <div class="font-black text-[10px] uppercase tracking-widest text-emerald-600 mb-0.5">ISKO • ScholarLink AI</div>
+                    <div class="font-black text-[10px] uppercase tracking-widest text-emerald-600 mb-0.5 flex items-center flex-wrap">ISKO • ScholarLink AI${instantBadge}</div>
                     <div class="leading-relaxed whitespace-pre-line"></div>
                 </div>
             `;
