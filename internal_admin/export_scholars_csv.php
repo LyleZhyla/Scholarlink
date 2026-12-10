@@ -60,17 +60,18 @@ try {
     $stmt->execute($params);
 
     while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-        fputcsv($output, [
+        fputcsv($output, csvSafeRow([
             $row['StudentID_Num'],
             $row['FirstName'],
             $row['LastName'],
             $row['Major'],
             $row['ScholarshipName'],
             number_format($row['AwardAmount'], 2)
-        ]);
+        ]));
     }
 } catch (PDOException $e) {
-    fputcsv($output, ['Error generating CSV: ' . $e->getMessage()]);
+    error_log('Export Scholars CSV Error: ' . $e->getMessage());
+    fputcsv($output, ['Error generating CSV.']);
 }
 
 fclose($output);

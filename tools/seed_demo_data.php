@@ -1,4 +1,5 @@
 <?php
+if (PHP_SAPI !== 'cli') { http_response_code(403); exit('Forbidden'); }
 // ✨ DEMO DATA FOR THE PANEL PRESENTATION
 // Creates demo students and, for EVERY scholarship, 5 Pending + 5 Shortlisted + 5 Approved + 5 Rejected applications
 // in the active term, so System Reports, the masterlists and the dashboards have realistic data to show.

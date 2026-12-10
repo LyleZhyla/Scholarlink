@@ -1,4 +1,5 @@
 <?php
+if (PHP_SAPI !== 'cli') { http_response_code(403); exit('Forbidden'); }
 // Run once after migrations/2026-11-01_application_lifecycle.sql on an existing installation.
 // Safe to rerun: only applications without a history record are captured.
 require __DIR__ . '/../includes/db_connect.php';

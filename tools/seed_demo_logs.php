@@ -1,4 +1,5 @@
 <?php
+if (PHP_SAPI !== 'cli') { http_response_code(403); exit('Forbidden'); }
 // ✨ DEMO AUDIT TRAIL (to go with tools/seed_demo_data.php)
 // Writes the activity the demo data implies, in the same wording the system itself uses:
 //   students  - register, sign in, upload documents, submit, sign out / time out, open their Approval Notice

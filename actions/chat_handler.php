@@ -11,16 +11,29 @@ if (!isset($_SESSION['user_id'])) {
 
 $action = $_POST['action'] ?? $_GET['action'] ?? '';
 $my_id = (int) $_SESSION['user_id'];
+$my_role = (string) ($_SESSION['role'] ?? '');
 
 // Release the session lock right away. Both chat windows poll this file every 3 seconds, and
 // without this each request would wait for the previous one (and for process_chat.php).
 session_write_close();
 
+function chatPeerAllowed(PDO $pdo, string $my_role, int $my_id, int $peer_id): bool {
+    if ($peer_id <= 0 || $peer_id === $my_id) return false;
+    $st = $pdo->prepare("SELECT Role FROM users WHERE UserID = ? AND COALESCE(AccountStatus, 'Active') <> 'Archived'");
+    $st->execute([$peer_id]);
+    $peer_role = $st->fetchColumn();
+    if (!$peer_role) return false;
+    if ($my_role === 'Student') {
+        return in_array($peer_role, ['Internal_Admin', 'Super_Admin'], true);
+    }
+    return in_array($my_role, ['Internal_Admin', 'External_Admin', 'Super_Admin'], true);
+}
+
 // 1. FETCH MESSAGES
 if ($action === 'fetch') {
     $other_person_id = (int) ($_GET['other_user_id'] ?? 0); // The admin or student you are talking to
 
-    if ($other_person_id <= 0) {
+    if (!chatPeerAllowed($pdo, $my_role, $my_id, $other_person_id)) {
         echo json_encode([]);
         exit();
     }
@@ -90,7 +103,10 @@ if ($action === 'send') {
     $receiver_id = (int) ($_POST['receiver_id'] ?? 0);
     $message = trim($_POST['message'] ?? '');
 
-    if (mb_strlen($message) > 2000) {
+    if (!chatPeerAllowed($pdo, $my_role, $my_id, $receiver_id)) {
+        http_response_code(403);
+        echo json_encode(['error' => 'You are not allowed to message this user.']);
+    } elseif (mb_strlen($message) > 2000) {
         echo json_encode(['error' => 'Message is too long (2,000 characters at most)']);
     } elseif ($receiver_id > 0 && $message !== '') {
         $stmt = $pdo->prepare("INSERT INTO messages (SenderID, ReceiverID, MessageText) VALUES (?, ?, ?)");

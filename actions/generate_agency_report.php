@@ -116,9 +116,9 @@ if ($format === 'csv') {
     fputcsv($output, ['Generated on: ' . date('Y-m-d H:i:s')]);
     fputcsv($output, []); // Empty line
 
-    fputcsv($output, $headers);
+    fputcsv($output, csvSafeRow($headers));
     foreach ($data as $row) {
-        fputcsv($output, $row);
+        fputcsv($output, csvSafeRow($row));
     }
     fclose($output);
     exit;

@@ -252,7 +252,8 @@ try {
     exit;
 
 } catch (PDOException $e) {
-    $_SESSION['error'] = "Registration failed: " . $e->getMessage();
+    error_log("Registration DB Error: " . $e->getMessage());
+    $_SESSION['error'] = "Registration could not be completed. Please check your details and try again.";
     header('Location: ../student_login.php');
     exit;
 }

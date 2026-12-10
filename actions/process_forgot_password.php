@@ -33,7 +33,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // ✨ FIX 2: Ginamit ang MySQL native function na DATE_ADD(NOW()) para iwas Timezone Mismatch
             $update = $pdo->prepare("UPDATE users SET ResetToken = :token, ResetTokenExpire = DATE_ADD(NOW(), INTERVAL 1 HOUR) WHERE Email = :email");
             $update->execute([
-                'token' => $token, 
+                'token' => resetTokenHash($token), 
                 'email' => $email
             ]);
 

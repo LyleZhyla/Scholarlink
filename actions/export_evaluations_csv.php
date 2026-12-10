@@ -57,10 +57,11 @@ try {
     while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
         // Add APP- prefix to ID for cleaner reading in Excel
         $row['ApplicationID'] = 'APP-' . str_pad($row['ApplicationID'], 4, '0', STR_PAD_LEFT);
-        fputcsv($output, $row);
+        fputcsv($output, csvSafeRow($row));
     }
 } catch (PDOException $e) {
-    fputcsv($output, ['Error generating report: ' . $e->getMessage()]);
+    error_log('Export Evaluations CSV Error: ' . $e->getMessage());
+    fputcsv($output, ['Error generating report.']);
 }
 
 fclose($output);

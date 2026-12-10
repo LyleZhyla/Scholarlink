@@ -323,7 +323,7 @@ if ($module === 'student_apply') {
                 [$form_answers, $form_errors] = collectFormAnswers(getFormFields($pdo, $scholarship_id), $_POST['custom_answers'] ?? []);
                 if ($form_errors) {
                     $_SESSION['error'] = implode('<br>', $form_errors);
-                    header("Location: " . ($_SERVER['HTTP_REFERER'] ?? '../student/programs.php'));
+                    header("Location: " . safeRedirectUrl($_SERVER['HTTP_REFERER'] ?? '', '../student/programs.php'));
                     exit();
                 }
 
@@ -402,7 +402,7 @@ if ($module === 'student_apply') {
             [$form_answers, $form_errors] = collectFormAnswers($form_fields, $_POST['custom_answers'] ?? []);
             if ($form_errors) {
                 $_SESSION['error'] = implode('<br>', $form_errors);
-                header("Location: " . ($_SERVER['HTTP_REFERER'] ?? '../student/applications.php'));
+                header("Location: " . safeRedirectUrl($_SERVER['HTTP_REFERER'] ?? '', '../student/applications.php'));
                 exit();
             }
 
@@ -601,7 +601,7 @@ if ($module === 'applications' && $action === 'update_status') {
     $allowed_statuses = ['Submitted', 'Under Review', 'For Resubmission', 'Shortlisted', 'Approved', 'Rejected', 'Disqualified'];
     if (!in_array($status, $allowed_statuses, true)) {
         $_SESSION['error'] = 'Invalid application status.';
-        header("Location: " . ($_SERVER['HTTP_REFERER'] ?? '../admin_login.php'));
+        header("Location: " . safeRedirectUrl($_SERVER['HTTP_REFERER'] ?? '', '../admin_login.php'));
         exit();
     }
     if ($status === 'Approved' && applicationUsesConfiguredWorkflow($pdo, (int) $app_id)) {
@@ -621,7 +621,7 @@ if ($module === 'applications' && $action === 'update_status') {
             }
         } catch (Throwable $e) {
             $_SESSION['error'] = 'Not approved: ' . $e->getMessage();
-            header("Location: " . ($_SERVER['HTTP_REFERER'] ?? ($_SESSION['role'] === 'Super_Admin' ? '../super_admin/scholarships.php' : '../external_admin/scholarships.php')));
+            header("Location: " . safeRedirectUrl($_SERVER['HTTP_REFERER'] ?? '', $_SESSION['role'] === 'Super_Admin' ? '../super_admin/scholarships.php' : '../external_admin/scholarships.php'));
             exit();
         }
     }
@@ -692,7 +692,7 @@ if ($module === 'applications' && $action === 'update_status') {
                         $pdo->prepare("UPDATE scholarship SET Status = 'Inactive' WHERE ScholarshipID = ?")->execute([$info['ScholarshipID']]);
 
                         $ext_msg = "Your scholarship program '{$info['scholarship_name']}' is now FULL ({$approved_count}/{$info['NumberOfSlots']} slots) and has been automatically deactivated.";
-                        $notif = $pdo->prepare("INSERT INTO system_notifications (RecipientID, Title, Message) VALUES (?, 'Scholarship Full', ?)");
+                        $notif = $pdo->prepare("INSERT INTO notifications (UserID, Title, Message, Type) VALUES (?, 'Scholarship Full', ?, 'warning')");
                         $notif->execute([$info['CreatedBy'], $ext_msg]);
 
                         $int_msg = "The scholarship program '{$info['scholarship_name']}' has reached its maximum quota ({$approved_count}/{$info['NumberOfSlots']} slots) and was auto-deactivated.";
@@ -711,7 +711,7 @@ if ($module === 'applications' && $action === 'update_status') {
         }
     }
     
-    $redirect = $_SERVER['HTTP_REFERER'] ?? ($_SESSION['role'] === 'Super_Admin' ? '../super_admin/scholarships.php' : '../external_admin/scholarships.php');
+    $redirect = safeRedirectUrl($_SERVER['HTTP_REFERER'] ?? '', $_SESSION['role'] === 'Super_Admin' ? '../super_admin/scholarships.php' : '../external_admin/scholarships.php');
     header("Location: " . $redirect);
     exit();
 }
@@ -811,7 +811,7 @@ if ($module === 'scholarships') {
             $pdo->rollBack();
             $_SESSION['error'] = "Database Error: " . $e->getMessage();
         }
-        $redirect = $_SERVER['HTTP_REFERER'] ?? ($_SESSION['role'] === 'Super_Admin' ? '../super_admin/scholarships.php' : '../external_admin/scholarships.php');
+        $redirect = safeRedirectUrl($_SERVER['HTTP_REFERER'] ?? '', $_SESSION['role'] === 'Super_Admin' ? '../super_admin/scholarships.php' : '../external_admin/scholarships.php');
         header("Location: " . $redirect);
         exit();
     }
@@ -985,7 +985,7 @@ if ($module === 'scholarships') {
             $pdo->rollBack();
             $_SESSION['error'] = "Database Error: " . $e->getMessage();
         }
-        $redirect = $_SERVER['HTTP_REFERER'] ?? ($_SESSION['role'] === 'Super_Admin' ? '../super_admin/scholarships.php' : '../external_admin/scholarships.php');
+        $redirect = safeRedirectUrl($_SERVER['HTTP_REFERER'] ?? '', $_SESSION['role'] === 'Super_Admin' ? '../super_admin/scholarships.php' : '../external_admin/scholarships.php');
         header("Location: " . $redirect);
         exit();
     }
@@ -1053,7 +1053,7 @@ if ($module === 'scholarships') {
                 $_SESSION['error'] = "Delete Error: " . $e->getMessage();
             }
         }
-        $redirect = $_SERVER['HTTP_REFERER'] ?? ($_SESSION['role'] === 'Super_Admin' ? '../super_admin/scholarships.php' : '../external_admin/scholarships.php');
+        $redirect = safeRedirectUrl($_SERVER['HTTP_REFERER'] ?? '', $_SESSION['role'] === 'Super_Admin' ? '../super_admin/scholarships.php' : '../external_admin/scholarships.php');
         header("Location: " . $redirect);
         exit();
     }
@@ -1105,7 +1105,7 @@ if ($module === 'verification') {
             $_SESSION['success'] = "Document #$document_id successfully marked as $status.";
         } catch (PDOException $e) { $_SESSION['error'] = "Verification Error: " . $e->getMessage(); }
     }
-    $redirect = $_SERVER['HTTP_REFERER'] ?? '../external_admin/verify.php';
+    $redirect = safeRedirectUrl($_SERVER['HTTP_REFERER'] ?? '', '../external_admin/verify.php');
     header("Location: " . $redirect);
     exit();
 }
@@ -1134,7 +1134,7 @@ if ($module === 'applications' && $action === 'final_decision') {
         } catch (Throwable $e) {
             $_SESSION['error'] = 'Not approved: ' . $e->getMessage();
             $decision_pages = ['Internal_Admin' => '../internal_admin/shortlist.php', 'External_Admin' => '../external_admin/manage_applications.php', 'Super_Admin' => '../super_admin/manage_applications.php'];
-            header("Location: " . ($_SERVER['HTTP_REFERER'] ?? $decision_pages[$_SESSION['role']]));
+            header("Location: " . safeRedirectUrl($_SERVER['HTTP_REFERER'] ?? '', $decision_pages[$_SESSION['role']]));
             exit();
         }
     }
@@ -1181,7 +1181,7 @@ if ($module === 'applications' && $action === 'final_decision') {
                         $pdo->prepare("UPDATE scholarship SET Status = 'Inactive' WHERE ScholarshipID = ?")->execute([$info['ScholarshipID']]);
 
                         $ext_msg = "Your scholarship program '{$info['Name']}' is now FULL ({$approved_count}/{$info['NumberOfSlots']} slots) and has been automatically deactivated.";
-                        $notif = $pdo->prepare("INSERT INTO system_notifications (RecipientID, Title, Message) VALUES (?, 'Scholarship Full', ?)");
+                        $notif = $pdo->prepare("INSERT INTO notifications (UserID, Title, Message, Type) VALUES (?, 'Scholarship Full', ?, 'warning')");
                         $notif->execute([$info['CreatedBy'], $ext_msg]);
 
                         $int_msg = "The scholarship program '{$info['Name']}' has reached its maximum quota ({$approved_count}/{$info['NumberOfSlots']} slots) and was auto-deactivated.";
@@ -1204,7 +1204,7 @@ if ($module === 'applications' && $action === 'final_decision') {
         }
     }
     $decision_pages = ['Internal_Admin' => '../internal_admin/shortlist.php', 'External_Admin' => '../external_admin/manage_applications.php', 'Super_Admin' => '../super_admin/manage_applications.php'];
-    header("Location: " . ($_SERVER['HTTP_REFERER'] ?? $decision_pages[$_SESSION['role']]));
+    header("Location: " . safeRedirectUrl($_SERVER['HTTP_REFERER'] ?? '', $decision_pages[$_SESSION['role']]));
     exit();
 }
 
@@ -1222,7 +1222,7 @@ if ($module === 'super_admin' && $action === 'notify_moa') {
         if ($sch) {
             // Warn External Admin
             $ext_msg = "System Notice: Your scholarship program '{$sch['Name']}' is flagged for deactivation based on the Memorandum of Agreement (MOA). Please review your terms or contact the University Admin.";
-            $notif = $pdo->prepare("INSERT INTO system_notifications (RecipientID, Title, Message) VALUES (?, 'MOA Deactivation Notice', ?)");
+            $notif = $pdo->prepare("INSERT INTO notifications (UserID, Title, Message, Type) VALUES (?, 'MOA Deactivation Notice', ?, 'warning')");
             $notif->execute([$sch['CreatedBy'], $ext_msg]);
             
             // Notify all Internal Admins
@@ -1247,7 +1247,7 @@ if ($module === 'admin_actions' && $action === 'notify_moa') {
 
         if ($sch) {
             $ext_msg = "System Notice: Your scholarship program '{$sch['Name']}' is flagged for deactivation based on the Memorandum of Agreement (MOA). Please review your terms or contact the University Admin.";
-            $notif = $pdo->prepare("INSERT INTO system_notifications (RecipientID, Title, Message) VALUES (?, 'MOA Deactivation Notice', ?)");
+            $notif = $pdo->prepare("INSERT INTO notifications (UserID, Title, Message, Type) VALUES (?, 'MOA Deactivation Notice', ?, 'warning')");
             $notif->execute([$sch['CreatedBy'], $ext_msg]);
 
             $_SESSION['success'] = "MOA Deactivation Notice successfully sent to the External Provider.";
@@ -1262,7 +1262,7 @@ if ($module === 'admin_actions' && $action === 'notify_moa') {
 // ==========================================
 if ($module === 'notifications' && $action === 'dismiss') {
     // Only the recipient can dismiss their own notice
-    $stmt = $pdo->prepare("UPDATE system_notifications SET IsRead = 1 WHERE NotifID = ? AND RecipientID = ?");
+    $stmt = $pdo->prepare("UPDATE notifications SET IsRead = 1 WHERE NotificationID = ? AND UserID = ?");
     $stmt->execute([(int) ($_POST['notif_id'] ?? 0), $_SESSION['user_id']]);
     // Back to the page the notice was on (same site only); otherwise the admin's dashboard
     $back = $_SERVER['HTTP_REFERER'] ?? '';
@@ -1390,7 +1390,7 @@ if ($module === 'users' && $action === 'create') {
 
         // Welcome email: username, sign-in page and a 24-hour "set your password" link
         $token = bin2hex(random_bytes(32));
-        $pdo->prepare("UPDATE users SET ResetToken = ?, ResetTokenExpire = DATE_ADD(NOW(), INTERVAL 24 HOUR) WHERE UserID = ?")->execute([$token, $new_id]);
+        $pdo->prepare("UPDATE users SET ResetToken = ?, ResetTokenExpire = DATE_ADD(NOW(), INTERVAL 24 HOUR) WHERE UserID = ?")->execute([resetTokenHash($token), $new_id]);
         $base = appPublicUrl();   // works from the recipient's device, not just "localhost"
         $role_label = ['Student' => 'Student', 'Internal_Admin' => 'OSSD (Internal Admin)', 'External_Admin' => 'Scholarship Provider'][$role];
         $emailed = function_exists('sendWelcomeEmail') && sendWelcomeEmail($email, $first_name, $role_label, $username,
@@ -1508,7 +1508,7 @@ if ($module === 'users' && $action === 'send_reset') {
         exit();
     }
     $token = bin2hex(random_bytes(32));
-    $pdo->prepare("UPDATE users SET ResetToken = ?, ResetTokenExpire = DATE_ADD(NOW(), INTERVAL 1 HOUR) WHERE UserID = ?")->execute([$token, $user_id]);
+    $pdo->prepare("UPDATE users SET ResetToken = ?, ResetTokenExpire = DATE_ADD(NOW(), INTERVAL 1 HOUR) WHERE UserID = ?")->execute([resetTokenHash($token), $user_id]);
     $reset_link = appPublicUrl() . '/reset_password.php?token=' . $token;
 
     if (function_exists('sendPasswordResetEmail') && sendPasswordResetEmail($u['Email'], $u['FirstName'], $reset_link)) {

@@ -1,4 +1,5 @@
 <?php
+if (PHP_SAPI !== 'cli') { http_response_code(403); exit('Forbidden'); }
 // ✨ DEADLINE REMINDERS (run once a day, e.g. Windows Task Scheduler at 8:00 AM)
 // Students whose application is still Pending and is missing a required document (or has one marked Rejected)
 // get an email and a portal notification 7, 3 and 1 day(s) before the scholarship's deadline, each only once.

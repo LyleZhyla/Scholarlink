@@ -317,22 +317,63 @@ function appBaseUrl(): string {
 const RESET_CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';   // no 0/O, 1/I/L mix-ups
 const RESET_CODE_MAX_TRIES = 8;                                   // wrong codes per address per 15 minutes
 
-function resetCodeFor(string $token): string {
-    $bytes = hash_hmac('sha256', $token, 'scholarlink-reset-code', true);
+function resetTokenHash(string $token): string {
+    return hash('sha256', $token);
+}
+
+function resetCodeSecret(): string {
+    static $secret = null;
+    if ($secret === null) {
+        $env = is_file(__DIR__ . '/../.env') ? (@parse_ini_file(__DIR__ . '/../.env') ?: []) : [];
+        $secret = trim((string) ($env['RESET_CODE_SECRET'] ?? getenv('RESET_CODE_SECRET') ?: $env['BACKUP_ENCRYPTION_KEY'] ?? $env['GOOGLE_CLIENT_SECRET'] ?? ''));
+        if ($secret === '') $secret = 'scholarlink-reset-code';
+    }
+    return $secret;
+}
+
+function resetCodeFromHash(string $token_hash): string {
+    $bytes = hash_hmac('sha256', $token_hash, resetCodeSecret(), true);
     $code = '';
     for ($i = 0; $i < 8; $i++) $code .= RESET_CODE_ALPHABET[ord($bytes[$i]) % strlen(RESET_CODE_ALPHABET)];
     return substr($code, 0, 4) . '-' . substr($code, 4);
 }
 
-// The still-valid reset token a typed code belongs to, or null
+function resetCodeFor(string $token): string {
+    return resetCodeFromHash(resetTokenHash($token));
+}
+
+// The stored reset-token hash a typed code belongs to, or null
 function findResetTokenByCode(PDO $pdo, string $typed): ?string {
     $typed = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $typed));
     if (strlen($typed) !== 8) return null;
     $rows = $pdo->query("SELECT ResetToken FROM users WHERE ResetToken IS NOT NULL AND ResetTokenExpire > NOW()")->fetchAll(PDO::FETCH_COLUMN);
-    foreach ($rows as $token) {
-        if (hash_equals(str_replace('-', '', resetCodeFor($token)), $typed)) return $token;
+    foreach ($rows as $stored_hash) {
+        if (hash_equals(str_replace('-', '', resetCodeFromHash($stored_hash)), $typed)) return $stored_hash;
     }
     return null;
+}
+
+// Safe same-host redirect helper (prevents open redirects via spoofed HTTP_REFERER)
+function safeRedirectUrl(?string $candidate, string $fallback): string {
+    $url = trim((string) $candidate);
+    if ($url === '' || preg_match('/[\r\n]/', $url)) return $fallback;
+    $cand_host = parse_url($url, PHP_URL_HOST);
+    $curr_host = parse_url('http://' . ($_SERVER['HTTP_HOST'] ?? ''), PHP_URL_HOST);
+    if ($cand_host !== null && $curr_host !== null && strcasecmp((string) $cand_host, (string) $curr_host) === 0) {
+        return $url;
+    }
+    return $fallback;
+}
+
+// Neutralize spreadsheet formula injection (=, +, -, @) in exported CSV/Excel cells
+function csvSafeValue($value) {
+    if (!is_string($value) || $value === '') return $value;
+    if (preg_match('/^[\t\r\n]*[=+\-@]/', $value)) return "'" . $value;
+    return $value;
+}
+
+function csvSafeRow(array $row): array {
+    return array_map('csvSafeValue', $row);
 }
 
 // ✨ CSRF PROTECTION: stops other websites from submitting forms as a signed-in user.

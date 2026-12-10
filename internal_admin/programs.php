@@ -110,7 +110,7 @@ try {
     $programs = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
     // ✨ FETCH UNREAD NOTIFICATIONS FOR INTERNAL ADMIN
-    $notif_stmt = $pdo->prepare("SELECT * FROM system_notifications WHERE RecipientID = ? AND IsRead = 0 ORDER BY DateCreated DESC");
+    $notif_stmt = $pdo->prepare("SELECT NotificationID AS NotifID, UserID AS RecipientID, Title, Message, IsRead, CreatedAt AS DateCreated FROM notifications WHERE UserID = ? AND IsRead = 0 ORDER BY CreatedAt DESC");
     $notif_stmt->execute([$_SESSION['user_id']]);
     $notifications = $notif_stmt->fetchAll(PDO::FETCH_ASSOC);
 

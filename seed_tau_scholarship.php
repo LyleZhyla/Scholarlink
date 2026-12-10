@@ -10,7 +10,6 @@ try {
     $pdo->exec("TRUNCATE TABLE scholarship_criteria;");
     $pdo->exec("TRUNCATE TABLE application_custom_answers;");
     $pdo->exec("TRUNCATE TABLE submitted_document;");
-    $pdo->exec("TRUNCATE TABLE score;");
     $pdo->exec("TRUNCATE TABLE application;");
     $pdo->exec("TRUNCATE TABLE scholarship;");
     $pdo->exec("SET FOREIGN_KEY_CHECKS = 1;");

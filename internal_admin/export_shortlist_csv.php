@@ -42,7 +42,7 @@ try {
         // Format the Application ID to look professional (e.g., APP-0042)
         $formatted_id = 'APP-' . str_pad($row['ApplicationID'], 4, '0', STR_PAD_LEFT);
         
-        fputcsv($output, [
+        fputcsv($output, csvSafeRow([
             $formatted_id,
             $row['StudentID_Num'],
             $row['FirstName'],
@@ -51,10 +51,11 @@ try {
             $row['ScholarshipName'],
             $row['GPA'],
             $row['TotalScore']
-        ]);
+        ]));
     }
 } catch (PDOException $e) {
-    fputcsv($output, ['Error generating CSV: ' . $e->getMessage()]);
+    error_log('Export Shortlist CSV Error: ' . $e->getMessage());
+    fputcsv($output, ['Error generating CSV.']);
 }
 
 fclose($output);

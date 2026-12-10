@@ -218,6 +218,7 @@ if (empty($grouped_applicants)) {
         $seq = 1; 
         
         foreach ($students as $applicant) {
+            $applicant = csvSafeRow($applicant);
             
             if ($row == 9) {
                 $newSheet->setCellValue('F9', ''); 

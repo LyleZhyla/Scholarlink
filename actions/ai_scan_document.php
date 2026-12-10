@@ -167,7 +167,10 @@ curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
 curl_setopt($ch, CURLOPT_POST, true);
 curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json', 'X-goog-api-key: ' . $GEMINI_API_KEY]);
 curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($payload));
-curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+require_once __DIR__ . '/../includes/api_config.php';
+$verify_tls = curlSslVerifyPeer();
+curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, $verify_tls);
+curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, $verify_tls ? 2 : 0);
 
 $response = curl_exec($ch);
 $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);

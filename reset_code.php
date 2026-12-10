@@ -18,11 +18,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $typed = strtoupper(trim((string) ($_POST['code'] ?? '')));
     if ($recent_failures() >= RESET_CODE_MAX_TRIES) {
         $error = 'Too many wrong codes. Please wait 15 minutes, or request a new link with "Forgot password".';
-    } elseif ($token = findResetTokenByCode($pdo, $typed)) {
+    } elseif ($token_hash = findResetTokenByCode($pdo, $typed)) {
         $who = $pdo->prepare("SELECT UserID FROM users WHERE ResetToken = ?");
-        $who->execute([$token]);
+        $who->execute([$token_hash]);
         logAudit($pdo, $who->fetchColumn() ?: null, 'Reset Code Used', 'Password link opened with the backup code from the email');
-        header('Location: reset_password.php?token=' . urlencode($token));
+        $_SESSION['verified_reset_hash'] = $token_hash;
+        header('Location: reset_password.php?code_ok=1');
         exit();
     } else {
         logAudit($pdo, null, 'Reset Code Failed', 'Wrong or expired backup code entered');

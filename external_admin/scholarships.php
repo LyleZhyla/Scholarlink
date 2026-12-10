@@ -36,10 +36,10 @@ try {
 // ✨ UNREAD SYSTEM NOTIFICATIONS FOR THIS ADMIN
 $notifications = [];
 try {
-    $notif_stmt = $pdo->prepare("SELECT NotifID, Title, Message, DateCreated 
-                                  FROM system_notifications 
-                                  WHERE RecipientID = :uid AND IsRead = 0 
-                                  ORDER BY DateCreated DESC");
+    $notif_stmt = $pdo->prepare("SELECT NotificationID AS NotifID, Title, Message, CreatedAt AS DateCreated 
+                                  FROM notifications 
+                                  WHERE UserID = :uid AND IsRead = 0 
+                                  ORDER BY CreatedAt DESC");
     $notif_stmt->execute(['uid' => $current_admin_id]);
     $notifications = $notif_stmt->fetchAll(PDO::FETCH_ASSOC);
 } catch (PDOException $e) {

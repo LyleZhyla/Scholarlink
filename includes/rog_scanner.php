@@ -97,7 +97,10 @@ function scanReportOfGrades(string $rawBinary): array {
     curl_setopt($ch, CURLOPT_POST, true);
     curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
     curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($payload));
-    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+    require_once __DIR__ . '/api_config.php';
+    $verify_tls = curlSslVerifyPeer();
+    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, $verify_tls);
+    curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, $verify_tls ? 2 : 0);
 
     $response = curl_exec($ch);
     $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);

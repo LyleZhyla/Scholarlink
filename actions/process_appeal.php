@@ -63,7 +63,7 @@ if ($role === 'Student' && $action === 'submit') {
         $recipients = [];
         if ($authority && !$authority['IsInternal']) $recipients[] = (int) $authority['CreatedBy'];
         else $recipients = array_map('intval', $pdo->query("SELECT UserID FROM users WHERE Role = 'Internal_Admin' AND AccountStatus = 'Active'")->fetchAll(PDO::FETCH_COLUMN));
-        $notify = $pdo->prepare("INSERT INTO system_notifications (RecipientID, Title, Message) VALUES (?, 'New Application Appeal', ?)");
+        $notify = $pdo->prepare("INSERT INTO notifications (UserID, Title, Message, Type) VALUES (?, 'New Application Appeal', ?, 'info')");
         foreach ($recipients as $recipient) $notify->execute([$recipient, "A student filed an appeal for {$application['Name']} (Application #$application_id)."]);
         logAudit($pdo, $user_id, 'Application Appeal Submitted', "Filed Appeal #$appeal_id for Application #$application_id");
         $pdo->commit();

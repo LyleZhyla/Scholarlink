@@ -59,8 +59,9 @@ try {
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
     curl_setopt($ch, CURLOPT_POST, true);
     curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($payload));
-    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-    curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
+    $verify_tls = curlSslVerifyPeer();
+    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, $verify_tls);
+    curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, $verify_tls ? 2 : 0);
     curl_setopt($ch, CURLOPT_TIMEOUT, 45);
 
     $response = curl_exec($ch);

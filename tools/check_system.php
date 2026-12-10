@@ -1,4 +1,5 @@
 <?php
+if (PHP_SAPI !== 'cli') { http_response_code(403); exit('Forbidden'); }
 // ✨ SYSTEM HEALTH CHECK: run it before a demo or a deployment
 //
 //   C:\xampp\php\php tools\check_system.php                  full check

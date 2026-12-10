@@ -6,12 +6,15 @@
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 require_once __DIR__ . '/../includes/db_connect.php';
 
-// Demo audit entries (tools/seed_demo_logs.php) are listed in demo_data_rows, including the admins' ones
+// Demo rows tracked in demo_data_rows (audit_log, application_appeals, application_waitlist)
 try {
+    $a = $pdo->exec("DELETE ap FROM application_appeals ap JOIN demo_data_rows d ON d.TableName = 'application_appeals' AND d.RowID = ap.AppealID");
+    $w = $pdo->exec("UPDATE application a JOIN application_waitlist w ON w.ApplicationID = a.ApplicationID JOIN demo_data_rows d ON d.TableName = 'application_waitlist' AND d.RowID = w.WaitlistID SET a.Status = 'Shortlisted'");
+    $wd = $pdo->exec("DELETE w FROM application_waitlist w JOIN demo_data_rows d ON d.TableName = 'application_waitlist' AND d.RowID = w.WaitlistID");
     $n = $pdo->exec("DELETE l FROM audit_log l JOIN demo_data_rows d ON d.TableName = 'audit_log' AND d.RowID = l.AuditID");
     $pdo->exec("DROP TABLE demo_data_rows");
-    echo "Demo audit entries removed: $n.\n";
-} catch (PDOException $e) { }   // no demo logs
+    echo "Demo rows removed: $n audit entries, $a appeals, $wd waitlist entries (restored $w applications).\n";
+} catch (PDOException $e) { }   // no demo_data_rows table
 
 // Scholarship slots changed by tools/seed_demo_slots.php go back to their real values
 try {
@@ -31,7 +34,7 @@ $apps = "SELECT ApplicationID FROM application WHERE UserID IN ($in)";
 $pdo->beginTransaction();
 $removed = [];
 foreach ([
-    'scores'        => "DELETE FROM score WHERE ApplicationID IN ($apps)",
+    'scorecards'    => "DELETE FROM application_scorecards WHERE ApplicationID IN ($apps)",
     'answers'       => "DELETE FROM application_custom_answers WHERE ApplicationID IN ($apps)",
     'documents'     => "DELETE FROM submitted_document WHERE ApplicationID IN ($apps)",
     'renewals'      => "DELETE FROM scholar_renewals WHERE UserID IN ($in)",

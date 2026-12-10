@@ -46,7 +46,8 @@ try {
     $docs = $stmt->fetchAll();
 
 } catch (PDOException $e) {
-    die("Database Error: " . $e->getMessage());
+    error_log("Review Documents DB Error: " . $e->getMessage());
+    die("<div class='p-10 text-center font-black text-red-500'>Unable to load student documents right now.</div>");
 }
 ?>
 

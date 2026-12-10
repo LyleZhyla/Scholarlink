@@ -1,4 +1,5 @@
 <?php
+if (PHP_SAPI !== 'cli') { http_response_code(403); exit('Forbidden'); }
 require __DIR__ . '/../includes/db_connect.php';
 require_once __DIR__ . '/../includes/privacy_lifecycle.php';
 

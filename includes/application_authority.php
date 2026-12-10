@@ -62,7 +62,7 @@ if (!function_exists('getApplicationAuthority')) {
             $_SESSION['error'] = $authority
                 ? "Only {$authority['DecidedBy']} can make decisions on applications for {$authority['ScholarshipName']}."
                 : "Application not found.";
-            header("Location: " . ($_SERVER['HTTP_REFERER'] ?? $fallback_redirect));
+            header("Location: " . safeRedirectUrl($_SERVER['HTTP_REFERER'] ?? '', $fallback_redirect));
             exit();
         }
         return $authority;

@@ -35,7 +35,8 @@ try {
 
     if (!$student) { die("<div class='p-10 text-center font-black text-red-500'>Error: Student record not found.</div>"); }
 } catch (PDOException $e) {
-    die("Database Error: " . $e->getMessage());
+    error_log("Student Profile DB Error: " . $e->getMessage());
+    die("<div class='p-10 text-center font-black text-red-500'>Unable to load student profile right now.</div>");
 }
 ?>
 

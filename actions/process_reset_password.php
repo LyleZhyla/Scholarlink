@@ -3,15 +3,18 @@ session_start();
 require '../includes/db_connect.php';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $token = trim($_POST['token']);
-    $user_id = trim($_POST['user_id']);
-    $new_password = $_POST['new_password'];
-    $confirm_password = $_POST['confirm_password'];
+    $token = trim((string) ($_POST['token'] ?? ''));
+    $via_code = !empty($_POST['via_code']) && !empty($_SESSION['verified_reset_hash']);
+    $lookup_hash = $token !== '' ? resetTokenHash($token) : ($via_code ? (string) $_SESSION['verified_reset_hash'] : '');
+    $back_query = $via_code ? '?code_ok=1' : ('?token=' . urlencode($token));
+    $user_id = trim((string) ($_POST['user_id'] ?? ''));
+    $new_password = $_POST['new_password'] ?? '';
+    $confirm_password = $_POST['confirm_password'] ?? '';
 
     // 1. Check if passwords match
     if ($new_password !== $confirm_password) {
         $_SESSION['error'] = "Passwords do not match. Please try again.";
-        header("Location: ../reset_password.php?token=" . urlencode($token));
+        header("Location: ../reset_password.php" . $back_query);
         exit();
     }
 
@@ -20,14 +23,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // ==========================================
     if ($password_error = passwordPolicyError($pdo, $new_password)) {
         $_SESSION['error'] = "Security Policy: " . $password_error . " (" . passwordPolicyText($pdo) . ")";
-        header("Location: ../reset_password.php?token=" . urlencode($token));
+        header("Location: ../reset_password.php" . $back_query);
         exit();
     }
 
     try {
-        // 2. Simplified Check: Just verify the token exists
+        // 2. Verify the hashed reset token matches an unexpired record
+        if ($lookup_hash === '') {
+            $_SESSION['error'] = "Invalid or expired reset link. Please request a new one.";
+            header("Location: ../student_login.php");
+            exit();
+        }
         $stmt = $pdo->prepare("SELECT UserID,Role,AccountStatus,ProviderAccessStatus,ProviderAccessUntil FROM users WHERE UserID = :uid AND ResetToken = :token AND ResetTokenExpire > NOW()");
-        $stmt->execute(['uid' => $user_id, 'token' => $token]);
+        $stmt->execute(['uid' => $user_id, 'token' => $lookup_hash]);
 
         if (($reset_user = $stmt->fetch()) && !accountArchivedMessage($reset_user)) {
             // Staff sign in on the admin portal, students on the student portal
@@ -38,6 +46,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // 4. Update `PasswordHash` and wipe out the reset token
             $update = $pdo->prepare("UPDATE users SET PasswordHash = :pass, ResetToken = NULL, ResetTokenExpire = NULL, FailedLoginCount=0, LockedUntil=NULL, AuthVersion=AuthVersion+1 WHERE UserID = :uid");
             $update->execute(['pass' => $hashed_password, 'uid' => $user_id]);
+            unset($_SESSION['verified_reset_hash']);
 
             // ✨ THE FIX: Audit Log for Password Reset!
             // ✨ THE FIX: Audit Log for Password Reset!
@@ -66,8 +75,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
     } catch (PDOException $e) {
-        $_SESSION['error'] = "Database Error: " . $e->getMessage();
-        header("Location: ../reset_password.php?token=" . urlencode($token));
+        error_log("Password Reset DB Error: " . $e->getMessage());
+        $_SESSION['error'] = "Unable to reset password right now. Please try again.";
+        header("Location: ../reset_password.php" . $back_query);
         exit();
     }
 }

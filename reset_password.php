@@ -3,23 +3,19 @@ session_start();
 require 'includes/db_connect.php';
 
 $token = isset($_GET['token']) ? trim($_GET['token']) : null;
+$via_code = !empty($_GET['code_ok']) && !empty($_SESSION['verified_reset_hash']);
+$lookup_hash = $token ? resetTokenHash($token) : ($via_code ? (string) $_SESSION['verified_reset_hash'] : null);
 $valid_token = false;
 $user_id = null;
 
-if ($token) {
-    // Debug: Tingnan natin kung ano ang nakukuha mula sa URL
-    // echo "Token from URL: " . htmlspecialchars($token) . "<br>";
-
+if ($lookup_hash) {
     $stmt = $pdo->prepare("SELECT UserID,Role,AccountStatus,ProviderAccessStatus,ProviderAccessUntil FROM users WHERE ResetToken = :token AND ResetTokenExpire > NOW()");
-    $stmt->execute(['token' => $token]);
+    $stmt->execute(['token' => $lookup_hash]);
     $user = $stmt->fetch();
 
     if ($user && !accountArchivedMessage($user)) {
         $valid_token = true;
         $user_id = $user['UserID'];
-    } else {
-        // ✨ DEBUG LOG: Tingnan natin kung may kaparehong email pero ibang token
-        // Error logging can help track why the query returned false.
     }
 }
 ?>
@@ -64,8 +60,9 @@ if ($token) {
             <?php endif; ?>
 
             <form action="actions/process_reset_password.php" method="POST" class="space-y-4 md:space-y-5">
-                <input type="hidden" name="token" value="<?= htmlspecialchars($token) ?>">
-                <input type="hidden" name="user_id" value="<?= $user_id ?>">
+                <input type="hidden" name="token" value="<?= htmlspecialchars((string) ($token ?? '')) ?>">
+                <?php if ($via_code): ?><input type="hidden" name="via_code" value="1"><?php endif; ?>
+                <input type="hidden" name="user_id" value="<?= (int) $user_id ?>">
 
                 <div>
                     <label class="block text-[14px] md:text-md font-bold text-slate-700 uppercase tracking-widest mb-1 md:mb-2">New Password</label>

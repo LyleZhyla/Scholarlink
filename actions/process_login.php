@@ -134,7 +134,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
     } catch (PDOException $e) {
-        die("Login Error: " . $e->getMessage());
+        error_log("Login Error: " . $e->getMessage());
+        $_SESSION['error'] = "Unable to sign in right now. Please try again shortly.";
+        header("Location: " . $error_redirect);
+        exit();
     }
 } else {
     header("Location: ../student_login.php");

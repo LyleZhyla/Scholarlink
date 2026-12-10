@@ -1,4 +1,5 @@
 <?php
+if (PHP_SAPI !== 'cli') { http_response_code(403); exit('Forbidden'); }
 require __DIR__.'/../includes/db_connect.php';require_once __DIR__.'/../includes/disaster_recovery.php';
 $failures=[];function drCheck(bool $ok,string $label):void{global $failures;echo($ok?'PASS':'FAIL').": $label\n";if(!$ok)$failures[]=$label;}
 $actor=(int)$pdo->query("SELECT UserID FROM users WHERE Role='Super_Admin' AND AccountStatus='Active' LIMIT 1")->fetchColumn();$backupId=0;$path='';
