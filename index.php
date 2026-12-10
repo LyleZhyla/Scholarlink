@@ -238,7 +238,7 @@ if ($is_logged_in) {
     
     <link href="assets/lib/fonts/fonts.css" rel="stylesheet">
     <link rel="stylesheet" href="assets/lib/fontawesome/css/all.min.css">
-    <script src="assets/lib/tailwind.js"></script>
+    <link rel="stylesheet" href="assets/css/tailwind.min.css">
     
     <style>
         :root {

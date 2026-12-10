@@ -143,7 +143,7 @@ $nav_pages = [
         'Manage applications (Evaluation Center, waitlist)' => 'super_admin/manage_applications.php', 'Users' => 'super_admin/users.php',
         'Profile requests' => 'super_admin/profile_requests.php', 'Appeals' => 'super_admin/appeals.php', 'Benefits' => 'super_admin/benefits.php',
         'Audit logs' => 'super_admin/logs.php', 'Security (session timeout, passwords, 2FA)' => 'super_admin/security.php',
-        'Privacy lifecycle' => 'super_admin/privacy_lifecycle.php', 'Database and backups' => 'super_admin/database.php'],
+        'Privacy lifecycle' => 'super_admin/privacy_lifecycle.php', 'ISKO AI Cache' => 'super_admin/chatbot_cache.php', 'Database and backups' => 'super_admin/database.php'],
 ];
 $role_pages = $nav_pages[$user_role] ?? $nav_pages['Guest'];
 

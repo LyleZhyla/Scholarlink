@@ -37,6 +37,7 @@
                 ['logs.php',                '🧾', 'Logs'],
                 ['security.php',            '🛡️', 'Security'],
                 ['privacy_lifecycle.php',   '🔐', 'Privacy Lifecycle'],
+                ['chatbot_cache.php',       '🤖', 'ISKO AI Cache'],
                 ['database.php',            '🗄️', 'Database'],
             ],
         ];

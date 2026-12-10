@@ -1,4 +1,4 @@
-const CACHE_NAME = 'scholarlink-v4'; // Bumped to v4 to purge any previously cached private HTML pages
+const CACHE_NAME = 'scholarlink-v5'; // Bumped to v5 for prebuilt static Tailwind CSS
 
 // Only cache static public assets (never dynamic .php pages, /actions/, or /uploads/)
 const STATIC_ASSET_PATTERN = /\/assets\/.*\.(?:css|js|png|jpg|jpeg|gif|webp|svg|woff2?|ttf|ico)$/i;

@@ -200,7 +200,7 @@ try {
     <meta name="twitter:image" content="<?= htmlspecialchars($share_image) ?>">
     <link href="assets/lib/fonts/fonts.css" rel="stylesheet">
     <link rel="stylesheet" href="assets/lib/fontawesome/css/all.min.css">
-    <script src="assets/lib/tailwind.js"></script>
+    <link rel="stylesheet" href="assets/css/tailwind.min.css">
     <style>
         body { font-family: 'Plus Jakarta Sans', sans-serif; background-color: #f8fafc; color: #0f172a; }
         .glass-panel { background: rgba(255, 255, 255, 0.98); backdrop-filter: blur(10px); border: 1px solid #e2e8f0; }

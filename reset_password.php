@@ -26,7 +26,7 @@ if ($lookup_hash) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Reset Password - ScholarLink</title>
     <?php require_once __DIR__ . '/includes/theme.php'; themeHead(); ?>
-    <script src="assets/lib/tailwind.js"></script>
+    <link rel="stylesheet" href="assets/css/tailwind.min.css">
     <link href="assets/lib/fonts/fonts.css" rel="stylesheet">
     <style> body { font-family: 'Inter', sans-serif; } </style>
 </head>

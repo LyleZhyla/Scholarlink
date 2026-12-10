@@ -6,7 +6,7 @@
     <title>ScholarLink | TAU</title>
     <script>if (window.self !== window.top) document.documentElement.classList.add('in-frame');</script>
     <?php require_once __DIR__ . '/theme.php'; themeHead(); ?>
-    <script src="../assets/lib/tailwind.js"></script>
+    <link rel="stylesheet" href="../assets/css/tailwind.min.css">
     <link href="../assets/lib/fonts/fonts.css" rel="stylesheet">
     <style>
         :root {
