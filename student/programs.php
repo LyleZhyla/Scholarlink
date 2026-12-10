@@ -24,7 +24,8 @@ try {
     
     $student_program_id = $student['ProgramID'];
     $student_year_level = $student['YearLevel'];
-    $current_db_gpa = $student['GPA'] ?? 1.50;
+    $has_student_gpa = (isset($student['GPA']) && $student['GPA'] !== '' && $student['GPA'] !== null && (float) $student['GPA'] > 0);
+    $current_db_gpa = $has_student_gpa ? (float) $student['GPA'] : null;
 
     $applied_stmt = $pdo->prepare("SELECT ScholarshipID, ApplicationID, Status FROM application WHERE UserID = :uid");
     $applied_stmt->execute(['uid' => $user_id]);
@@ -41,9 +42,10 @@ try {
     $app_stmt->execute(['uid' => $user_id]);
     $has_active_app = $app_stmt->fetchColumn() > 0; 
 
-    // ✨ STRICT MULTI-COURSE MATCHING
+    // ✨ STRICT MULTI-COURSE MATCHING (with live approved count for slot availability)
     $stmt = $pdo->prepare("
-        SELECT sch.*, 
+        SELECT sch.*,
+               (SELECT COUNT(*) FROM application ap WHERE ap.ScholarshipID = sch.ScholarshipID AND ap.Status = 'Approved') AS ApprovedCount,
                (SELECT GROUP_CONCAT(CriteriaName SEPARATOR '||') 
                 FROM scholarship_criteria sc WHERE sc.ScholarshipID = sch.ScholarshipID AND sc.IsActive = 1) AS CriteriaList
         FROM scholarship sch
@@ -57,8 +59,59 @@ try {
     $stmt->execute(['pid' => $student_program_id, 'yl' => $student_year_level]);
     $available_scholarships = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-    // FETCH DYNAMIC DATA FOR MODALS
+    // FETCH USER VAULT ITEMS + VERIFIED SUBMITTED DOC NAMES (for "Why You Match" readiness check)
+    $v_stmt = $pdo->prepare("SELECT * FROM user_vault WHERE UserID = ?");
+    $v_stmt->execute([$user_id]);
+    $vault_files = $v_stmt->fetchAll(PDO::FETCH_ASSOC);
+
+    $owned_doc_names = [];
+    foreach ($vault_files as $vf) {
+        if (!empty($vf['DocumentType'])) {
+            $owned_doc_names[] = mb_strtolower(trim((string) $vf['DocumentType']), 'UTF-8');
+        }
+    }
+    $ver_stmt = $pdo->prepare("
+        SELECT DISTINCT dr.DocumentName
+        FROM submitted_document sd
+        JOIN document_requirement dr ON dr.RequirementID = sd.RequirementID
+        JOIN application a ON a.ApplicationID = sd.ApplicationID
+        WHERE a.UserID = ? AND sd.VerificationStatus = 'Verified'
+    ");
+    $ver_stmt->execute([$user_id]);
+    foreach ($ver_stmt->fetchAll(PDO::FETCH_COLUMN) as $vdoc) {
+        $owned_doc_names[] = mb_strtolower(trim((string) $vdoc), 'UTF-8');
+    }
+    $owned_doc_names = array_values(array_unique(array_filter($owned_doc_names)));
+
+    $docMatchesOwned = function (string $reqName) use ($owned_doc_names): bool {
+        $req = mb_strtolower(trim($reqName), 'UTF-8');
+        if ($req === '' || empty($owned_doc_names)) return false;
+        $aliases = [
+            'cor' => ['certificate of registration', 'cor', 'registration form'],
+            'grades' => ['report of grades', 'copy of grades', 'grades', 'rog', 'transcript', 'tor'],
+            'id' => ['student id', 'school id', 'tau id', 'valid id'],
+            'good moral' => ['good moral', 'moral character'],
+            'indigency' => ['indigency', 'income', 'itr', 'tax'],
+        ];
+        foreach ($owned_doc_names as $have) {
+            if ($have === $req || str_contains($have, $req) || str_contains($req, $have)) {
+                return true;
+            }
+            foreach ($aliases as $group) {
+                $reqIn = false; $haveIn = false;
+                foreach ($group as $kw) {
+                    if (str_contains($req, $kw)) $reqIn = true;
+                    if (str_contains($have, $kw)) $haveIn = true;
+                }
+                if ($reqIn && $haveIn) return true;
+            }
+        }
+        return false;
+    };
+
+    // FETCH DYNAMIC DATA FOR MODALS & ELIGIBILITY BREAKDOWN
     $jsScholarshipData = [];
+    $eligibilityMap = [];
     foreach ($available_scholarships as $sch) {
         $sid = $sch['ScholarshipID'];
         
@@ -70,13 +123,38 @@ try {
         $r_stmt->execute([$sid]);
         $sch['requirements'] = $r_stmt->fetchAll(PDO::FETCH_ASSOC);
 
+        $reqTotal = count($sch['requirements']);
+        $reqReady = 0;
+        $reqMissing = [];
+        foreach ($sch['requirements'] as $rq) {
+            if ($docMatchesOwned((string) $rq['DocumentName'])) {
+                $reqReady++;
+            } else {
+                $reqMissing[] = (string) $rq['DocumentName'];
+            }
+        }
+
+        $minGwa = (float) ($sch['MinimumGWA'] ?? 0);
+        $gwaOk = ($minGwa <= 0) || ($current_db_gpa !== null && $current_db_gpa <= $minGwa);
+        $slotsCap = (int) ($sch['NumberOfSlots'] ?? 0);
+        $approvedCnt = (int) ($sch['ApprovedCount'] ?? 0);
+        $slotsLeft = $slotsCap > 0 ? max(0, $slotsCap - $approvedCnt) : null;
+        $daysLeft = !empty($sch['Deadline']) ? (int) floor((strtotime($sch['Deadline']) - strtotime(date('Y-m-d'))) / 86400) : null;
+
+        $eligibilityMap[$sid] = [
+            'min_gwa'     => $minGwa,
+            'gwa_ok'      => $gwaOk,
+            'has_gpa'     => $current_db_gpa !== null,
+            'slots_cap'   => $slotsCap,
+            'slots_left'  => $slotsLeft,
+            'req_total'   => $reqTotal,
+            'req_ready'   => $reqReady,
+            'req_missing' => $reqMissing,
+            'days_left'   => $daysLeft,
+        ];
+
         $jsScholarshipData[$sid] = $sch;
     }
-
-    // FETCH USER VAULT ITEMS
-    $v_stmt = $pdo->prepare("SELECT * FROM user_vault WHERE UserID = ?");
-    $v_stmt->execute([$user_id]);
-    $vault_files = $v_stmt->fetchAll(PDO::FETCH_ASSOC);
     
 } catch (PDOException $e) { die("Error: " . $e->getMessage()); }
 ?>
@@ -158,11 +236,51 @@ try {
                                 <?= htmlspecialchars($s['Name']) ?>
                             </h4>
                         </div>
-                        <div class="flex items-center gap-2 text-xs font-medium text-slate-500 truncate mb-2 lg:mb-0">
+                        <div class="flex items-center gap-2 text-xs font-medium text-slate-500 truncate mb-2">
                             <span class="text-slate-700 font-bold"><?= htmlspecialchars($s['YearLevel'] ? $s['YearLevel'] . ' Only' : 'All Levels') ?></span>
                             <span class="hidden md:inline">•</span>
                             <span class="truncate hidden md:inline"><?= htmlspecialchars($s['Description']) ?></span>
                         </div>
+
+                        <?php $el = $eligibilityMap[$s['ScholarshipID']] ?? null; ?>
+                        <?php if ($el): ?>
+                        <!-- ✨ "WHY YOU MATCH" ELIGIBILITY BREAKDOWN -->
+                        <div class="flex flex-wrap items-center gap-1.5 mt-1">
+                            <?php if ($el['min_gwa'] > 0): ?>
+                                <?php if (!$el['has_gpa']): ?>
+                                    <span class="bg-slate-100 text-slate-600 border border-slate-200 px-2 py-0.5 rounded-md text-[10px] font-bold">ℹ Add GWA in Profile (Cutoff ≤ <?= number_format($el['min_gwa'], 2) ?>)</span>
+                                <?php elseif ($el['gwa_ok']): ?>
+                                    <span class="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-md text-[10px] font-bold">✓ GWA Qualified (<?= number_format($current_db_gpa, 2) ?> ≤ <?= number_format($el['min_gwa'], 2) ?>)</span>
+                                <?php else: ?>
+                                    <span class="bg-rose-50 text-rose-700 border border-rose-200 px-2 py-0.5 rounded-md text-[10px] font-bold">⚠ Needs ≤ <?= number_format($el['min_gwa'], 2) ?> GWA (Yours: <?= number_format($current_db_gpa, 2) ?>)</span>
+                                <?php endif; ?>
+                            <?php endif; ?>
+
+                            <?php if ($el['slots_cap'] > 0): ?>
+                                <?php if ($el['slots_left'] === 0): ?>
+                                    <span class="bg-indigo-50 text-indigo-700 border border-indigo-200 px-2 py-0.5 rounded-md text-[10px] font-bold">⏳ Full • Waitlist Open</span>
+                                <?php elseif ($el['slots_left'] <= 3): ?>
+                                    <span class="bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 rounded-md text-[10px] font-bold">🔥 <?= (int) $el['slots_left'] ?> of <?= (int) $el['slots_cap'] ?> Slots Left</span>
+                                <?php else: ?>
+                                    <span class="bg-teal-50 text-teal-700 border border-teal-200 px-2 py-0.5 rounded-md text-[10px] font-bold">✓ <?= (int) $el['slots_left'] ?>/<?= (int) $el['slots_cap'] ?> Slots Left</span>
+                                <?php endif; ?>
+                            <?php endif; ?>
+
+                            <?php if ($el['req_total'] > 0): ?>
+                                <?php $missingTip = !empty($el['req_missing']) ? 'Still needed: ' . implode(', ', $el['req_missing']) : 'All required documents found in your Vault!'; ?>
+                                <?php if ($el['req_ready'] >= $el['req_total']): ?>
+                                    <span class="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-md text-[10px] font-bold" title="<?= htmlspecialchars($missingTip) ?>">📄 Vault Ready (<?= (int) $el['req_ready'] ?>/<?= (int) $el['req_total'] ?>)</span>
+                                <?php else: ?>
+                                    <span class="bg-slate-100 text-slate-600 border border-slate-200 px-2 py-0.5 rounded-md text-[10px] font-bold" title="<?= htmlspecialchars($missingTip) ?>">📄 Vault: <?= (int) $el['req_ready'] ?>/<?= (int) $el['req_total'] ?> Docs Ready</span>
+                                <?php endif; ?>
+                            <?php endif; ?>
+
+                            <?php if (!empty($s['Deadline'])): ?>
+                                <?php $dlClass = ($el['days_left'] !== null && $el['days_left'] <= 7) ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-slate-50 text-slate-500 border-slate-200'; ?>
+                                <span class="<?= $dlClass ?> border px-2 py-0.5 rounded-md text-[10px] font-bold">📅 Closes <?= date('M j, Y', strtotime($s['Deadline'])) ?></span>
+                            <?php endif; ?>
+                        </div>
+                        <?php endif; ?>
                     </div>
 
                     <div class="hidden md:flex items-center gap-6 px-6 border-x border-slate-100 shrink-0">

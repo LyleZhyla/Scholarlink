@@ -12,6 +12,8 @@ if (!isset($_SESSION['logged_in']) || $_SESSION['role'] !== 'Super_Admin') {
     exit;
 }
 
+$generated_by = isset($_SESSION['user_id']) ? (int) $_SESSION['user_id'] : null;
+
 // Release the session lock - nothing below writes to the session
 session_write_close();
 
@@ -24,7 +26,89 @@ function scalarQuery(PDO $pdo, string $sql, $default = 0) {
     }
 }
 
+function fetchAiReportHistory(PDO $pdo, int $limit = 12): array {
+    try {
+        $st = $pdo->prepare("
+            SELECT r.ReportID, r.HealthStatus, r.CreatedAt,
+                   CONCAT(COALESCE(u.FirstName, 'Super'), ' ', COALESCE(u.LastName, 'Admin')) AS AuthorName
+            FROM ai_system_reports r
+            LEFT JOIN users u ON u.UserID = r.GeneratedBy
+            ORDER BY r.ReportID DESC
+            LIMIT ?
+        ");
+        $st->bindValue(1, $limit, PDO::PARAM_INT);
+        $st->execute();
+        $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+        return array_map(function ($r) {
+            return [
+                'id'            => (int) $r['ReportID'],
+                'health_status' => (string) $r['HealthStatus'],
+                'label'         => date('M j, Y • g:i A', strtotime((string) $r['CreatedAt'])),
+                'author'        => trim((string) $r['AuthorName']),
+            ];
+        }, $rows);
+    } catch (PDOException $e) {
+        return [];
+    }
+}
+
+function loadSavedAiReport(PDO $pdo, ?int $reportId = null): ?array {
+    try {
+        if ($reportId !== null && $reportId > 0) {
+            $st = $pdo->prepare("SELECT * FROM ai_system_reports WHERE ReportID = ? LIMIT 1");
+            $st->execute([$reportId]);
+        } else {
+            $st = $pdo->query("SELECT * FROM ai_system_reports ORDER BY ReportID DESC LIMIT 1");
+        }
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
+            return null;
+        }
+        $metrics = json_decode((string) ($row['MetricsJson'] ?? '{}'), true);
+        return [
+            'report_id'     => (int) $row['ReportID'],
+            'report'        => (string) $row['ReportText'],
+            'health_status' => (string) $row['HealthStatus'],
+            'generated_at'  => date('M j, Y • g:i A', strtotime((string) $row['CreatedAt'])),
+            'metrics'       => is_array($metrics) ? $metrics : [],
+        ];
+    } catch (PDOException $e) {
+        return null;
+    }
+}
+
 try {
+    // =========================================================================
+    // ZERO-API READ MODES: Load latest saved report or a specific snapshot by ID
+    // =========================================================================
+    $mode = (string) ($_GET['mode'] ?? '');
+    $requested_id = isset($_GET['id']) ? (int) $_GET['id'] : 0;
+
+    if ($mode === 'latest' || $requested_id > 0) {
+        $saved = loadSavedAiReport($pdo, $requested_id > 0 ? $requested_id : null);
+        $history = fetchAiReportHistory($pdo);
+        if ($saved) {
+            echo json_encode([
+                'success'       => true,
+                'has_report'    => true,
+                'from_history'  => true,
+                'report_id'     => $saved['report_id'],
+                'report'        => $saved['report'],
+                'health_status' => $saved['health_status'],
+                'generated_at'  => $saved['generated_at'],
+                'metrics'       => $saved['metrics'],
+                'history'       => $history,
+            ]);
+        } else {
+            echo json_encode([
+                'success'    => true,
+                'has_report' => false,
+                'history'    => $history,
+            ]);
+        }
+        exit;
+    }
+
     // =========================================================================
     // STEP 1: Gather Comprehensive Live System Analysis Metrics
     // =========================================================================
@@ -240,19 +324,38 @@ Write a comprehensive, structured SYSTEM ANALYSIS REPORT for the Super Admin usi
 
     if ($ai_reply) {
         $ai_reply = trim(str_replace(["\r", "**", "###", "##"], '', $ai_reply));
+        $metrics_payload = [
+            'approval_rate'    => $stats['approval_rate_pct'] . '%',
+            'slot_utilization' => $stats['slot_utilization_pct'] . '%',
+            'pending_backlog'  => $stats['pending_apps'],
+            'appeals_waitlist' => $stats['open_appeals'] . ' / ' . $stats['active_waitlist'],
+            'unverified_docs'  => $stats['unverified_docs'],
+            'last_backup'      => $stats['last_backup'],
+        ];
+
+        // Persist snapshot in MariaDB so future page loads reuse it with 0 API calls
+        $saved_id = null;
+        try {
+            $ins = $pdo->prepare("
+                INSERT INTO ai_system_reports (HealthStatus, MetricsJson, ReportText, GeneratedBy)
+                VALUES (?, ?, ?, ?)
+            ");
+            $ins->execute([$health_status, json_encode($metrics_payload), $ai_reply, $generated_by]);
+            $saved_id = (int) $pdo->lastInsertId();
+        } catch (PDOException $e) {
+            $saved_id = null;
+        }
+
         echo json_encode([
             'success'       => true,
+            'has_report'    => true,
+            'from_history'  => false,
+            'report_id'     => $saved_id,
             'report'        => $ai_reply,
             'health_status' => $health_status,
             'generated_at'  => date('M j, Y • g:i A'),
-            'metrics'       => [
-                'approval_rate'    => $stats['approval_rate_pct'] . '%',
-                'slot_utilization' => $stats['slot_utilization_pct'] . '%',
-                'pending_backlog'  => $stats['pending_apps'],
-                'appeals_waitlist' => $stats['open_appeals'] . ' / ' . $stats['active_waitlist'],
-                'unverified_docs'  => $stats['unverified_docs'],
-                'last_backup'      => $stats['last_backup'],
-            ],
+            'metrics'       => $metrics_payload,
+            'history'       => fetchAiReportHistory($pdo),
         ]);
     } else {
         echo json_encode(['success' => false, 'error' => "Unexpected API Response."]);

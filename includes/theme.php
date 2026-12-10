@@ -22,9 +22,9 @@ function themeHead(): void {
     ];
     $tint_css = '';
     foreach ($tints as $c => [$rgb, $c400, $c300]) {
-        $tint_css .= "html.dark .bg-$c-50, html.dark .bg-$c-50\\/50, html.dark .bg-$c-50\\/60, html.dark .hover\\:bg-$c-50:hover { background-color: rgba($rgb, .14) !important; }\n"
-            . "html.dark .bg-$c-100, html.dark .hover\\:bg-$c-100:hover { background-color: rgba($rgb, .22) !important; }\n"
-            . "html.dark .border-$c-100, html.dark .border-$c-200, html.dark .border-$c-300 { border-color: rgba($rgb, .38) !important; }\n"
+        $tint_css .= "html.dark .bg-$c-50, html.dark .bg-$c-50\\/50, html.dark .bg-$c-50\\/60, html.dark .bg-$c-50\\/80, html.dark .hover\\:bg-$c-50:hover { background-color: rgba($rgb, .16) !important; }\n"
+            . "html.dark .bg-$c-100, html.dark .hover\\:bg-$c-100:hover { background-color: rgba($rgb, .24) !important; }\n"
+            . "html.dark .border-$c-100, html.dark .border-$c-200, html.dark .border-$c-300 { border-color: rgba($rgb, .42) !important; }\n"
             . "html.dark .text-$c-700, html.dark .text-$c-800, html.dark .text-$c-900 { color: $c300 !important; }\n"
             . "html.dark .text-$c-600 { color: $c400 !important; }\n";
     }
@@ -79,41 +79,46 @@ function themeHead(): void {
     html.dark body { background-color: #0b1120; color: #e2e8f0; }
 
     /* Surfaces */
-    html.dark .bg-white, html.dark .bg-white\/90, html.dark .bg-white\/95, html.dark .bg-white\/80, html.dark .focus-within\:bg-white:focus-within { background-color: #131c2e !important; }
+    html.dark .bg-white, html.dark .bg-white\/95, html.dark .bg-white\/90, html.dark .bg-white\/80, html.dark .bg-white\/70, html.dark .bg-white\/60, html.dark .bg-white\/50, html.dark .focus-within\:bg-white:focus-within, html.dark .focus\:bg-white:focus { background-color: #131c2e !important; }
     html.dark .bg-slate-50, html.dark .bg-slate-50\/50, html.dark .bg-slate-50\/30, html.dark .bg-slate-50\/60, html.dark .bg-slate-50\/80, html.dark .bg-slate-50\/90, html.dark .bg-gray-50 { background-color: #0f172a !important; }
-    html.dark .bg-slate-100, html.dark .bg-gray-100 { background-color: #1e293b !important; }
+    html.dark .bg-slate-100, html.dark .bg-slate-100\/80, html.dark .bg-gray-100 { background-color: #1e293b !important; }
     html.dark .bg-slate-200, html.dark .bg-gray-200 { background-color: #334155 !important; }
     html.dark .bg-slate-300 { background-color: #475569 !important; }
-    html.dark .hover\:bg-slate-50:hover, html.dark .hover\:bg-slate-100:hover, html.dark .hover\:bg-gray-50:hover, html.dark .hover\:bg-white:hover { background-color: #1e293b !important; }
+    html.dark .hover\:bg-slate-50:hover, html.dark .hover\:bg-slate-50\/50:hover, html.dark .hover\:bg-slate-50\/60:hover, html.dark .hover\:bg-slate-50\/80:hover, html.dark .hover\:bg-slate-100:hover, html.dark .hover\:bg-gray-50:hover, html.dark .hover\:bg-white:hover { background-color: #1e293b !important; }
     html.dark .hover\:bg-slate-200:hover, html.dark .hover\:bg-slate-300:hover { background-color: #334155 !important; }
 
-    /* Text */
-    html.dark .text-slate-900, html.dark .text-slate-800, html.dark .text-black, html.dark .text-gray-900, html.dark .text-gray-800 { color: #f1f5f9 !important; }
+    /* Text (WCAG AA compliant contrast on #0b1120 / #131c2e dark surfaces) */
+    html.dark .text-slate-900, html.dark .text-slate-800, html.dark .text-black, html.dark .text-gray-900, html.dark .text-gray-800 { color: #f8fafc !important; }
     html.dark .text-slate-700, html.dark .text-gray-700 { color: #e2e8f0 !important; }
     html.dark .text-slate-600, html.dark .text-gray-600 { color: #cbd5e1 !important; }
     html.dark .text-slate-500, html.dark .text-gray-500 { color: #94a3b8 !important; }
-    html.dark .text-slate-400, html.dark .text-gray-400 { color: #7c8aa0 !important; }
-    html.dark .text-slate-300 { color: #5b6b82 !important; }
-    html.dark .hover\:text-slate-900:hover, html.dark .hover\:text-slate-800:hover, html.dark .hover\:text-black:hover { color: #fff !important; }
-    html.dark .placeholder\:text-slate-400::placeholder, html.dark ::placeholder { color: #64748b !important; }
+    html.dark .text-slate-400, html.dark .text-gray-400 { color: #94a3b8 !important; }
+    html.dark .text-slate-300 { color: #cbd5e1 !important; }
+    html.dark .hover\:text-slate-900:hover, html.dark .hover\:text-slate-800:hover, html.dark .hover\:text-black:hover, html.dark .hover\:text-white:hover { color: #ffffff !important; }
+    html.dark .placeholder\:text-slate-400::placeholder, html.dark ::placeholder { color: #94a3b8 !important; }
 
     /* Borders and dividers */
     html.dark .border-slate-50, html.dark .border-slate-100, html.dark .border-gray-100 { border-color: #1f2a3c !important; }
-    html.dark .border-slate-200, html.dark .border-slate-200\/80, html.dark .border-slate-200\/90, html.dark .border-slate-200\/60, html.dark .border-gray-200 { border-color: #273449 !important; }
-    html.dark .border-slate-300, html.dark .border-gray-300 { border-color: #334155 !important; }
-    html.dark .divide-slate-100 > * + *, html.dark .divide-slate-200 > * + * { border-color: #1f2a3c !important; }
-    html.dark .shadow-sm, html.dark .shadow, html.dark .shadow-md, html.dark .shadow-lg, html.dark .shadow-xl, html.dark .shadow-2xl { --tw-shadow-color: rgba(0, 0, 0, .45); }
+    html.dark .border-slate-200, html.dark .border-slate-200\/80, html.dark .border-slate-200\/90, html.dark .border-slate-200\/60, html.dark .border-gray-200 { border-color: #2c3b52 !important; }
+    html.dark .border-slate-300, html.dark .border-gray-300 { border-color: #3b4d68 !important; }
+    html.dark .divide-slate-100 > * + *, html.dark .divide-slate-200 > * + *, html.dark .divide-gray-100 > * + *, html.dark .divide-gray-200 > * + * { border-color: #1f2a3c !important; }
+    html.dark .shadow-sm, html.dark .shadow, html.dark .shadow-md, html.dark .shadow-lg, html.dark .shadow-xl, html.dark .shadow-2xl { --tw-shadow-color: rgba(0, 0, 0, .5); }
 
-    /* Dark buttons and chips become light so they still stand out (the sidebars stay as they are) */
-    html.dark main .bg-slate-900.text-white, html.dark .fixed.inset-0 .bg-slate-900.text-white, html.dark .theme-standalone .bg-slate-900.text-white,
-    html.dark main .bg-black.text-white, html.dark .bg-slate-950.text-white, html.dark .theme-standalone .bg-black.text-white { background-color: #e2e8f0 !important; color: #0f172a !important; }
-    html.dark main .bg-slate-900.text-white:hover, html.dark .fixed.inset-0 .bg-slate-900.text-white:hover, html.dark .theme-standalone .bg-slate-900.text-white:hover,
-    html.dark .bg-slate-950.text-white:hover { background-color: #2563eb !important; color: #fff !important; }
+    /* Dark action buttons & links become crisp light buttons in dark mode (keep dark headers/banners & sidebars dark) */
+    html.dark main button.bg-slate-900.text-white, html.dark main a.bg-slate-900.text-white,
+    html.dark .fixed.inset-0 button.bg-slate-900.text-white, html.dark .fixed.inset-0 a.bg-slate-900.text-white,
+    html.dark .theme-standalone button.bg-slate-900.text-white, html.dark .theme-standalone a.bg-slate-900.text-white,
+    html.dark main button.bg-black.text-white, html.dark main a.bg-black.text-white,
+    html.dark button.bg-slate-950.text-white, html.dark a.bg-slate-950.text-white { background-color: #e2e8f0 !important; color: #0f172a !important; }
+    html.dark main button.bg-slate-900.text-white:hover, html.dark main a.bg-slate-900.text-white:hover,
+    html.dark .fixed.inset-0 button.bg-slate-900.text-white:hover, html.dark .fixed.inset-0 a.bg-slate-900.text-white:hover,
+    html.dark .theme-standalone button.bg-slate-900.text-white:hover, html.dark .theme-standalone a.bg-slate-900.text-white:hover,
+    html.dark button.bg-slate-950.text-white:hover, html.dark a.bg-slate-950.text-white:hover { background-color: #2563eb !important; color: #ffffff !important; }
     html.dark aside.bg-slate-900 { background-color: #020617 !important; }
 
-    /* Form controls without their own colours */
-    html.dark input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), html.dark select, html.dark textarea { color: #e2e8f0; }
-    html.dark option { background: #131c2e; color: #e2e8f0; }
+    /* Form controls */
+    html.dark input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), html.dark select, html.dark textarea { color: #f1f5f9; }
+    html.dark option { background: #131c2e; color: #f1f5f9; }
 
     /* Tables from simple-datatables (footer.php) */
     html.dark .dataTable-input, html.dark .dataTable-selector { background: #0f172a; border-color: #273449; color: #e2e8f0; }

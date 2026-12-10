@@ -198,12 +198,15 @@ try {
     <meta name="twitter:title" content="<?= htmlspecialchars($share_title) ?>">
     <meta name="twitter:description" content="<?= htmlspecialchars($share_desc) ?>">
     <meta name="twitter:image" content="<?= htmlspecialchars($share_image) ?>">
+    <?php require_once __DIR__ . '/includes/theme.php'; themeHead(); ?>
     <link href="assets/lib/fonts/fonts.css" rel="stylesheet">
     <link rel="stylesheet" href="assets/lib/fontawesome/css/all.min.css">
     <link rel="stylesheet" href="assets/css/tailwind.min.css">
     <style>
         body { font-family: 'Plus Jakarta Sans', sans-serif; background-color: #f8fafc; color: #0f172a; }
         .glass-panel { background: rgba(255, 255, 255, 0.98); backdrop-filter: blur(10px); border: 1px solid #e2e8f0; }
+        html.dark body { background-color: #0b1120; color: #f1f5f9; }
+        html.dark .glass-panel { background: rgba(19, 28, 46, 0.96); border-color: #2c3b52; }
     </style>
 </head>
 <body>

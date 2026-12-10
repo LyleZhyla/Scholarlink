@@ -28,12 +28,72 @@ $totalUsers = 0;
 $activePrograms = 0;
 $totalLogs = 0;
 $recentLogs = [];
+$execCharts = [
+    'funnel' => ['labels' => [], 'counts' => [], 'colors' => []],
+    'capacity' => ['labels' => [], 'filled' => [], 'remaining' => []],
+];
 
 try {
     // 1. Fetch Top-Level Metrics
     $totalUsers = $pdo->query("SELECT COUNT(*) FROM users")->fetchColumn();
     $activePrograms = $pdo->query("SELECT COUNT(*) FROM scholarship WHERE Status = 'Active'")->fetchColumn(); 
     $totalLogs = $pdo->query("SELECT COUNT(*) FROM audit_log")->fetchColumn();
+
+    // 1B. Executive Analytics Chart Data (Application Funnel + Top Scholarship Capacity)
+    $funnelBuckets = [
+        'Pending / Review' => ['color' => '#f59e0b', 'count' => 0],
+        'Shortlisted'      => ['color' => '#8b5cf6', 'count' => 0],
+        'Approved'         => ['color' => '#10b981', 'count' => 0],
+        'Waitlisted'       => ['color' => '#3b82f6', 'count' => 0],
+        'Resubmission'     => ['color' => '#f97316', 'count' => 0],
+        'Rejected'         => ['color' => '#ef4444', 'count' => 0],
+    ];
+    $fRows = $pdo->query("
+        SELECT
+            CASE
+                WHEN Status IN ('Pending', 'Submitted', 'Under Review', 'Under_Review') THEN 'Pending / Review'
+                WHEN Status IN ('Shortlisted', 'Scored') THEN 'Shortlisted'
+                WHEN Status = 'Approved' THEN 'Approved'
+                WHEN Status IN ('Waitlisted', 'Waitlist Offered') THEN 'Waitlisted'
+                WHEN Status = 'For Resubmission' THEN 'Resubmission'
+                WHEN Status IN ('Rejected', 'Disqualified') THEN 'Rejected'
+                ELSE NULL
+            END AS bucket,
+            COUNT(*) AS cnt
+        FROM application
+        GROUP BY bucket
+    ")->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($fRows as $fr) {
+        if ($fr['bucket'] && isset($funnelBuckets[$fr['bucket']])) {
+            $funnelBuckets[$fr['bucket']]['count'] = (int) $fr['cnt'];
+        }
+    }
+    foreach ($funnelBuckets as $label => $meta) {
+        $execCharts['funnel']['labels'][] = $label;
+        $execCharts['funnel']['counts'][] = $meta['count'];
+        $execCharts['funnel']['colors'][] = $meta['color'];
+    }
+
+    $capRows = $pdo->query("
+        SELECT s.Name, s.NumberOfSlots,
+               SUM(CASE WHEN a.Status = 'Approved' THEN 1 ELSE 0 END) AS approved_cnt,
+               COUNT(a.ApplicationID) AS total_apps
+        FROM scholarship s
+        LEFT JOIN application a ON a.ScholarshipID = s.ScholarshipID
+        WHERE s.Status = 'Active' AND s.NumberOfSlots IS NOT NULL AND s.NumberOfSlots > 0
+        GROUP BY s.ScholarshipID
+        ORDER BY (SUM(CASE WHEN a.Status = 'Approved' THEN 1 ELSE 0 END) / NULLIF(s.NumberOfSlots, 0)) DESC, COUNT(a.ApplicationID) DESC
+        LIMIT 8
+    ")->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($capRows as $cr) {
+        $cap = (int) $cr['NumberOfSlots'];
+        $filled = min($cap, (int) $cr['approved_cnt']);
+        $rem = max(0, $cap - $filled);
+        $shortName = mb_strlen($cr['Name'], 'UTF-8') > 28 ? mb_substr($cr['Name'], 0, 26, 'UTF-8') . '…' : $cr['Name'];
+        $execCharts['capacity']['labels'][] = $shortName;
+        $execCharts['capacity']['filled'][] = $filled;
+        $execCharts['capacity']['remaining'][] = $rem;
+    }
 
     // 2. Fetch the Recent Audit Logs only when unlocked (Increased LIMIT for Pagination to work well)
     if ($logs_unlocked) {
@@ -70,16 +130,23 @@ try {
     <div class="mb-10 bg-gradient-to-br from-slate-900 to-slate-800 rounded-[2rem] p-8 lg:p-10 shadow-2xl relative overflow-hidden group">
         <div class="absolute top-0 right-0 w-64 h-64 bg-white/5 rounded-full -translate-y-32 translate-x-32 group-hover:scale-110 transition-transform duration-700"></div>
 
-        <div class="relative z-10 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6 mb-6 border-b border-white/10 pb-6">
+        <div class="relative z-10 flex flex-col xl:flex-row justify-between items-start xl:items-center gap-4 mb-6 border-b border-white/10 pb-6">
             <div>
                 <h3 class="text-2xl font-black text-white flex items-center gap-3">
                     <span class="text-3xl">🧠</span> Executive AI Analyst
                 </h3>
-                <p class="text-slate-400 text-sm font-medium mt-1">Generates strategic insights based on live system data.</p>
+                <p class="text-slate-400 text-sm font-medium mt-1">Persisted 5-section system analysis — reloads automatically with 0 API calls until you refresh.</p>
             </div>
-            <button id="generateReportBtn" onclick="generateAIReport()" class="bg-blue-600 hover:bg-blue-500 text-white px-8 py-4 rounded-xl font-black text-[12px] uppercase tracking-widest transition-all shadow-lg shadow-blue-500/30 flex items-center gap-2 shrink-0 active:scale-95">
-                <span id="btnIcon" class="text-lg">🪄</span> <span id="btnText">Generate Live Report</span>
-            </button>
+            <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+                <select id="aiHistorySelect" onchange="loadSavedAIReport(this.value)" class="hidden bg-slate-800 border border-white/15 text-slate-200 text-xs font-bold rounded-xl px-3.5 py-3 outline-none cursor-pointer">
+                </select>
+                <a id="aiExportPdfBtn" href="export_ai_report_pdf.php" class="hidden bg-emerald-600 hover:bg-emerald-500 text-white px-5 py-3.5 rounded-xl font-black text-[11px] uppercase tracking-widest transition-all shadow-lg flex items-center gap-2 active:scale-95">
+                    <span>📄</span> <span>Export PDF</span>
+                </a>
+                <button id="generateReportBtn" onclick="generateAIReport()" class="bg-blue-600 hover:bg-blue-500 text-white px-6 py-3.5 rounded-xl font-black text-[11px] uppercase tracking-widest transition-all shadow-lg shadow-blue-500/30 flex items-center gap-2 shrink-0 active:scale-95">
+                    <span id="btnIcon" class="text-base">🪄</span> <span id="btnText">Generate Live Report</span>
+                </button>
+            </div>
         </div>
 
         <div id="aiReportContainer" class="relative z-10 bg-slate-950/60 rounded-2xl p-6 lg:p-7 border border-white/10 hidden space-y-5">
@@ -129,6 +196,35 @@ try {
             <p class="text-4xl font-black text-slate-900"><?= number_format($totalLogs) ?></p>
         </a>
 
+    </div>
+
+    <!-- EXECUTIVE VISUAL ANALYTICS CHARTS -->
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 lg:gap-8 mb-10">
+        <div class="xl:col-span-5 bg-white p-6 lg:p-8 rounded-[2rem] border border-slate-200 shadow-sm flex flex-col">
+            <div class="flex items-center justify-between mb-5">
+                <div>
+                    <h3 class="text-base font-black text-slate-900 uppercase tracking-tight">Application Pipeline</h3>
+                    <p class="text-xs text-slate-500 font-semibold mt-0.5">Live distribution across every workflow stage</p>
+                </div>
+                <a href="manage_applications.php" class="text-[11px] font-black text-blue-600 hover:text-blue-700 uppercase tracking-widest">Masterlist →</a>
+            </div>
+            <div class="relative h-64 flex items-center justify-center">
+                <canvas id="superFunnelChart"></canvas>
+            </div>
+        </div>
+
+        <div class="xl:col-span-7 bg-white p-6 lg:p-8 rounded-[2rem] border border-slate-200 shadow-sm flex flex-col">
+            <div class="flex items-center justify-between mb-5">
+                <div>
+                    <h3 class="text-base font-black text-slate-900 uppercase tracking-tight">Slot Utilization (Top Capped Grants)</h3>
+                    <p class="text-xs text-slate-500 font-semibold mt-0.5">Approved scholars vs remaining open slots</p>
+                </div>
+                <a href="scholarships.php" class="text-[11px] font-black text-emerald-600 hover:text-emerald-700 uppercase tracking-widest">Scholarships →</a>
+            </div>
+            <div class="relative h-64">
+                <canvas id="superCapacityChart"></canvas>
+            </div>
+        </div>
     </div>
 
     <div class="bg-white rounded-[2rem] border border-slate-200 shadow-sm overflow-hidden mb-10" id="dashboardTableArea">
@@ -240,7 +336,83 @@ try {
         </div>
     </div>
 
+    <script src="../assets/lib/chart.umd.min.js"></script>
     <script>
+    const EXEC_CHARTS = <?= json_encode($execCharts) ?>;
+    let superFunnelChartInst = null;
+    let superCapacityChartInst = null;
+
+    function renderExecutiveCharts() {
+        if (typeof Chart === 'undefined') return;
+        const isDark = document.documentElement.classList.contains('dark');
+        const txtColor = isDark ? '#cbd5e1' : '#334155';
+        const gridColor = isDark ? 'rgba(148, 163, 184, 0.14)' : 'rgba(15, 23, 42, 0.08)';
+        const remColor = isDark ? 'rgba(59, 130, 246, 0.28)' : 'rgba(148, 163, 184, 0.35)';
+
+        const fCanvas = document.getElementById('superFunnelChart');
+        if (fCanvas) {
+            if (superFunnelChartInst) superFunnelChartInst.destroy();
+            superFunnelChartInst = new Chart(fCanvas, {
+                type: 'doughnut',
+                data: {
+                    labels: EXEC_CHARTS.funnel.labels,
+                    datasets: [{
+                        data: EXEC_CHARTS.funnel.counts,
+                        backgroundColor: EXEC_CHARTS.funnel.colors,
+                        borderColor: isDark ? '#131c2e' : '#ffffff',
+                        borderWidth: 3,
+                        hoverOffset: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '62%',
+                    plugins: {
+                        legend: {
+                            position: 'right',
+                            labels: { color: txtColor, boxWidth: 12, padding: 12, font: { weight: 'bold', size: 11 } }
+                        }
+                    }
+                }
+            });
+        }
+
+        const cCanvas = document.getElementById('superCapacityChart');
+        if (cCanvas) {
+            if (superCapacityChartInst) superCapacityChartInst.destroy();
+            superCapacityChartInst = new Chart(cCanvas, {
+                type: 'bar',
+                data: {
+                    labels: EXEC_CHARTS.capacity.labels,
+                    datasets: [
+                        { label: 'Approved / Filled', data: EXEC_CHARTS.capacity.filled, backgroundColor: '#10b981', borderRadius: 4 },
+                        { label: 'Remaining Slots', data: EXEC_CHARTS.capacity.remaining, backgroundColor: remColor, borderRadius: 4 }
+                    ]
+                },
+                options: {
+                    indexAxis: 'y',
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: { stacked: true, beginAtZero: true, ticks: { color: txtColor, precision: 0 }, grid: { color: gridColor } },
+                        y: { stacked: true, ticks: { color: txtColor, font: { weight: 'bold', size: 11 } }, grid: { display: false } }
+                    },
+                    plugins: {
+                        legend: {
+                            position: 'top',
+                            align: 'end',
+                            labels: { color: txtColor, boxWidth: 12, font: { weight: 'bold', size: 11 } }
+                        }
+                    }
+                }
+            });
+        }
+    }
+
+    // Re-tint charts automatically when Dark/Light mode is toggled
+    new MutationObserver(() => renderExecutiveCharts()).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+
     // ========================================================
     // ✨ CENTERED PAGINATION ENGINE
     // ========================================================
@@ -319,7 +491,91 @@ try {
         }
     }
 
-    document.addEventListener('DOMContentLoaded', renderPagination);
+    document.addEventListener('DOMContentLoaded', () => {
+        renderPagination();
+        renderExecutiveCharts();
+        loadSavedAIReport('latest');
+    });
+
+    function renderAIReportPayload(data) {
+        const container = document.getElementById('aiReportContainer');
+        const header = document.getElementById('aiReportHeader');
+        const badge = document.getElementById('aiHealthBadge');
+        const generatedAt = document.getElementById('aiGeneratedAt');
+        const metricsStrip = document.getElementById('aiMetricsStrip');
+        const reportText = document.getElementById('aiReportText');
+        const historySelect = document.getElementById('aiHistorySelect');
+        const exportBtn = document.getElementById('aiExportPdfBtn');
+        const btnText = document.getElementById('btnText');
+
+        if (Array.isArray(data.history) && data.history.length > 0 && historySelect) {
+            historySelect.innerHTML = data.history.map((h, i) =>
+                `<option value="${h.id}" ${Number(data.report_id) === Number(h.id) ? 'selected' : ''}>${i === 0 ? 'Latest • ' : '#' + h.id + ' • '}${escapeAnalystHtml(h.label)}</option>`
+            ).join('');
+            historySelect.classList.remove('hidden');
+        }
+
+        if (!data.has_report || !data.report) {
+            return;
+        }
+
+        container.classList.remove('hidden');
+        if (exportBtn) {
+            exportBtn.href = 'export_ai_report_pdf.php' + (data.report_id ? ('?id=' + encodeURIComponent(data.report_id)) : '');
+            exportBtn.classList.remove('hidden');
+        }
+        if (btnText) btnText.innerText = 'Refresh Report';
+
+        if (data.health_status) {
+            badge.innerText = data.health_status;
+            badge.className = 'px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-widest border ' + (
+                data.health_status === 'Needs Attention'
+                    ? 'bg-rose-500/20 text-rose-300 border-rose-400/30'
+                    : (data.health_status.includes('Action')
+                        ? 'bg-amber-500/20 text-amber-300 border-amber-400/30'
+                        : 'bg-emerald-500/20 text-emerald-300 border-emerald-400/30')
+            );
+            const savedTag = data.from_history ? ' • Saved Snapshot (0 API Credits)' : ' • Live Snapshot';
+            generatedAt.innerText = (data.generated_at ? ('Snapshot: ' + data.generated_at) : '') + savedTag;
+            header.classList.remove('hidden');
+        }
+
+        if (data.metrics) {
+            const m = data.metrics;
+            const kpis = [
+                { label: 'Approval Rate', val: m.approval_rate, tone: 'text-emerald-300' },
+                { label: 'Slot Utilization', val: m.slot_utilization, tone: 'text-blue-300' },
+                { label: 'Review Backlog', val: m.pending_backlog, tone: 'text-amber-300' },
+                { label: 'Appeals / Waitlist', val: m.appeals_waitlist, tone: 'text-purple-300' },
+                { label: 'Unverified Docs', val: m.unverified_docs, tone: 'text-rose-300' },
+                { label: 'Latest Backup', val: m.last_backup, tone: 'text-slate-200 text-xs' },
+            ];
+            metricsStrip.innerHTML = kpis.map(k => `
+                <div class="bg-white/5 border border-white/10 rounded-xl px-3.5 py-2.5">
+                    <p class="text-[10px] font-black uppercase tracking-widest text-slate-400">${escapeAnalystHtml(k.label)}</p>
+                    <p class="font-black text-base mt-1 ${k.tone} truncate" title="${escapeAnalystHtml(k.val)}">${escapeAnalystHtml(k.val)}</p>
+                </div>
+            `).join('');
+            metricsStrip.classList.remove('hidden');
+        }
+
+        reportText.innerHTML = formatSystemAnalysisReport(data.report);
+    }
+
+    async function loadSavedAIReport(target) {
+        const url = target === 'latest'
+            ? '../actions/ai_system_report.php?mode=latest'
+            : '../actions/ai_system_report.php?id=' + encodeURIComponent(target);
+        try {
+            const response = await fetch(url);
+            const data = await response.json();
+            if (data.success && data.has_report) {
+                renderAIReportPayload(data);
+            }
+        } catch (e) {
+            // Silently ignore on initial background load
+        }
+    }
 
     // AI SYSTEM ANALYSIS REPORT LOGIC
     function escapeAnalystHtml(str) {
@@ -421,41 +677,9 @@ try {
             icon.classList.remove('animate-spin');
 
             if (data.success) {
-                if (data.health_status) {
-                    badge.innerText = data.health_status;
-                    badge.className = 'px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-widest border ' + (
-                        data.health_status === 'Needs Attention'
-                            ? 'bg-rose-500/20 text-rose-300 border-rose-400/30'
-                            : (data.health_status.includes('Action')
-                                ? 'bg-amber-500/20 text-amber-300 border-amber-400/30'
-                                : 'bg-emerald-500/20 text-emerald-300 border-emerald-400/30')
-                    );
-                    generatedAt.innerText = data.generated_at ? ('Snapshot: ' + data.generated_at) : '';
-                    header.classList.remove('hidden');
-                }
-
-                if (data.metrics) {
-                    const m = data.metrics;
-                    const kpis = [
-                        { label: 'Approval Rate', val: m.approval_rate, tone: 'text-emerald-300' },
-                        { label: 'Slot Utilization', val: m.slot_utilization, tone: 'text-blue-300' },
-                        { label: 'Review Backlog', val: m.pending_backlog, tone: 'text-amber-300' },
-                        { label: 'Appeals / Waitlist', val: m.appeals_waitlist, tone: 'text-purple-300' },
-                        { label: 'Unverified Docs', val: m.unverified_docs, tone: 'text-rose-300' },
-                        { label: 'Latest Backup', val: m.last_backup, tone: 'text-slate-200 text-xs' },
-                    ];
-                    metricsStrip.innerHTML = kpis.map(k => `
-                        <div class="bg-white/5 border border-white/10 rounded-xl px-3.5 py-2.5">
-                            <p class="text-[10px] font-black uppercase tracking-widest text-slate-400">${escapeAnalystHtml(k.label)}</p>
-                            <p class="font-black text-base mt-1 ${k.tone} truncate" title="${escapeAnalystHtml(k.val)}">${escapeAnalystHtml(k.val)}</p>
-                        </div>
-                    `).join('');
-                    metricsStrip.classList.remove('hidden');
-                }
-
-                reportText.innerHTML = formatSystemAnalysisReport(data.report);
+                renderAIReportPayload(data);
                 icon.innerText = "✅";
-                text.innerText = "Report Updated";
+                text.innerText = "Report Saved";
             } else {
                 reportText.innerText = "⚠️ Error: " + data.error;
                 icon.innerText = "❌";
