@@ -153,11 +153,54 @@ $default_template = defaultPdfTemplate($scholarship['Name']);
     .doc-page img.sl-wrap-behind { opacity: 0.92; }
     .doc-page hr { border-top: 1px solid #000; margin: 6pt 0; }
     .doc-page .page-break, .doc-page .mce-pagebreak { display: block; width: 100%; height: 0; border: 0; border-top: 2px dashed #94a3b8; margin: 2pt 0; }
-    .doc-page .sl-field { background: #dbeafe; color: #1d4ed8; border-bottom: 1.5px dashed #2563eb; padding: 0 3px; border-radius: 3px; font-family: Arial, Helvetica, sans-serif; font-size: 0.9em; white-space: nowrap; cursor: default; }
+    .doc-page .sl-field { background: #dbeafe; color: #1d4ed8; border-bottom: 1px dashed #2563eb; padding: 0 2px; border-radius: 3px; font-family: Arial, Helvetica, sans-serif; font-size: 0.86em; line-height: 1.15; white-space: nowrap; cursor: default; display: inline-block; vertical-align: baseline; }
     .doc-page .sl-field[data-pdf-field] { background: #dcfce7; color: #15803d; border-bottom-color: #16a34a; }
-    .doc-page .sl-field[data-sys] { background: #ede9fe; color: #6d28d9; border-bottom-color: #7c3aed; }
+    .doc-page .sl-field.sl-check { background: #ecfdf5; color: #047857; border: 1px dashed #10b981; padding: 0 3px !important; font-size: 0.82em; line-height: 1.1; }
+    .doc-page .sl-field[data-sys] { background: #ede9fe; color: #6d28d9; border-bottom-color: #7c3aed; font-size: 0.8em; }
     .doc-page .sl-missing { background: #fee2e2; color: #b91c1c; border-bottom-color: #dc2626; }
+    .doc-page td:has([data-sys="page_number"]) { white-space: nowrap; }
+    /* Sample student preview mode (read-only inline preview; never saved) */
+    .doc-page.sample-preview .sl-field { background: rgba(16, 185, 129, 0.08); color: #0f172a; border-bottom: 1px dotted #10b981; font-family: inherit; font-size: 1em; font-weight: 600; }
+    .doc-page.sample-preview .sl-field.sl-check { background: transparent; border: 0; color: #0f172a; font-weight: 700; }
+    /* Un-truncate TinyMCE toolbar labels (Normal, Times New Roman, New page, Insert answer) */
     #docToolbar .tox-tinymce-inline { position: static !important; width: 100% !important; border: 0 !important; box-shadow: none !important; }
+    #docToolbar .tox .tox-toolbar__primary { flex-wrap: wrap !important; }
+    #docToolbar .tox .tox-tbtn,
+    #docToolbar .tox .tox-tbtn--select,
+    #docToolbar .tox .tox-tbtn--bespoke,
+    #docToolbar .tox .tox-split-button { width: auto !important; max-width: none !important; }
+    #docToolbar .tox .tox-tbtn__select-label { width: auto !important; max-width: 175px !important; overflow: visible !important; text-overflow: clip !important; }
+    #docToolbar .tox .tox-tbtn--bespoke .tox-tbtn__select-label { width: auto !important; min-width: 58px; }
+    #docToolbar .tox .tox-tbtn__icon-wrap + .tox-tbtn__select-label { margin-left: 4px; }
+    /* Word-style Dark Mode chrome for Form Builder (keeps printable A4 paper crisp white!) */
+    html.dark #docEditor { background-color: #0b1120 !important; }
+    html.dark #docScroll { background-color: #0b1120 !important; }
+    html.dark #docEditor .doc-sheet,
+    html.dark #docEditor .doc-page:not(.paged) { background-color: #ffffff !important; color: #000000 !important; box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55) !important; }
+    html.dark #docEditor .doc-page, html.dark #docEditor .doc-page * { color: inherit; }
+    html.dark #docEditor .doc-page { color: #000000 !important; }
+    html.dark #docEditor .doc-sheet-no { color: #94a3b8 !important; }
+    html.dark #docToolbar,
+    html.dark #docToolbar .tox-editor-header,
+    html.dark #docToolbar .tox-menubar,
+    html.dark #docToolbar .tox-toolbar-overlord,
+    html.dark #docToolbar .tox-toolbar__primary { background-color: #0f172a !important; border-color: #273449 !important; color: #e2e8f0 !important; }
+    html.dark #docToolbar .tox .tox-mbtn,
+    html.dark #docToolbar .tox .tox-tbtn,
+    html.dark #docToolbar .tox .tox-split-button { color: #e2e8f0 !important; }
+    html.dark #docToolbar .tox .tox-tbtn svg,
+    html.dark #docToolbar .tox .tox-split-button svg { fill: #e2e8f0 !important; }
+    html.dark #docToolbar .tox .tox-mbtn:hover,
+    html.dark #docToolbar .tox .tox-tbtn:hover,
+    html.dark #docToolbar .tox .tox-tbtn--enabled,
+    html.dark #docToolbar .tox .tox-split-button:hover { background-color: #1e293b !important; color: #ffffff !important; }
+    html.dark #docToolbar .tox .tox-toolbar__group:not(:last-of-type) { border-right-color: #273449 !important; }
+    html.dark .tox-menu, html.dark .tox-collection__item { background-color: #131c2e !important; color: #e2e8f0 !important; border-color: #334155 !important; }
+    html.dark .tox-collection__item--active { background-color: #1e293b !important; color: #ffffff !important; }
+    html.dark .zoom-bar { background-color: #1e293b !important; border-color: #334155 !important; }
+    html.dark .zoom-bar button { color: #e2e8f0 !important; }
+    html.dark .zoom-bar button:hover { background-color: #334155 !important; }
+    html.dark .zoom-bar .zoom-val { color: #f8fafc !important; }
     .pd-side-tab { flex: 1; padding: 11px 8px; font-size: 11px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.12em; color: #64748b; border-bottom: 3px solid transparent; }
     .pd-side-tab.active { color: #0f172a; border-bottom-color: #dc2626; }
     .pd-add > summary { list-style: none; display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; border-radius: 12px; background: #fff; border: 1px solid #e2e8f0; font-size: 12px; font-weight: 900; color: #0f172a; cursor: pointer; }
@@ -606,9 +649,14 @@ $default_template = defaultPdfTemplate($scholarship['Name']);
 <!-- WORD-STYLE DOCUMENT: TinyMCE (assets/lib/tinymce) on a page with a header and a footer -->
 <div id="docEditor" class="hidden fixed inset-0 z-[9998] bg-slate-300 flex-col" role="dialog" aria-modal="true" aria-label="Word-style document">
     <div class="bg-white px-4 py-2.5 flex flex-wrap items-center gap-3 shadow-sm">
-        <div class="min-w-0">
-            <p class="text-[10px] font-black text-blue-700 uppercase tracking-widest"><i class="fas fa-file-word"></i> Word-style document</p>
-            <p class="text-sm font-black text-slate-900 truncate">Application form · <?= htmlspecialchars($scholarship['Name']) ?></p>
+        <div class="min-w-0 flex items-center gap-3">
+            <div class="min-w-0">
+                <p class="text-[10px] font-black text-blue-700 uppercase tracking-widest"><i class="fas fa-file-word"></i> Word-style document</p>
+                <p class="text-sm font-black text-slate-900 truncate">Application form · <?= htmlspecialchars($scholarship['Name']) ?></p>
+            </div>
+            <span id="docSaveBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-widest bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                <i class="fas fa-check-circle"></i> Saved
+            </span>
         </div>
         <div class="ml-auto flex flex-wrap items-center gap-2">
             <label class="text-[11px] font-black text-slate-500 uppercase tracking-widest">Paper
@@ -616,13 +664,19 @@ $default_template = defaultPdfTemplate($scholarship['Name']);
                     <option value="A4">A4</option><option value="Letter">Letter (8.5 × 11 in)</option><option value="Legal">Legal / long (8.5 × 14 in)</option>
                 </select>
             </label>
-            <button type="button" onclick="convertPdfToDocument()" title="Make the document again from the official PDF" class="px-4 py-2 rounded-xl border border-blue-200 bg-white text-[11px] font-black uppercase tracking-widest text-blue-700 hover:bg-blue-50"><i class="fas fa-wand-magic-sparkles"></i> Copy the PDF in</button>
-            <button type="button" id="docPrintToggle" onclick="togglePrintPane()" title="See the real printed pages beside the document, kept up to date as you type" class="px-4 py-2 rounded-xl border border-slate-200 bg-white text-[11px] font-black uppercase tracking-widest text-slate-700 hover:border-slate-900"><i class="fas fa-table-columns"></i> Printed pages</button>
-            <button type="button" onclick="previewDocument()" class="px-4 py-2 rounded-xl border border-slate-200 bg-white text-[11px] font-black uppercase tracking-widest text-slate-700 hover:border-slate-900"><i class="fas fa-eye"></i> Preview PDF</button>
-            <button type="button" onclick="closeDocEditor()" class="bg-slate-900 text-white px-5 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-widest hover:bg-blue-600">Done</button>
+            <button type="button" onclick="convertPdfToDocument()" title="Make the document again from the official PDF" class="px-3.5 py-2 rounded-xl border border-blue-200 bg-white text-[11px] font-black uppercase tracking-widest text-blue-700 hover:bg-blue-50"><i class="fas fa-wand-magic-sparkles"></i> Copy PDF</button>
+            <button type="button" id="docSampleToggle" onclick="toggleDocSamplePreview()" title="Temporarily fill fields with a demo student's info to check wrapping and page breaks" class="px-3.5 py-2 rounded-xl border border-emerald-200 bg-white text-[11px] font-black uppercase tracking-widest text-emerald-700 hover:bg-emerald-50"><i class="fas fa-user-check"></i> Sample Data</button>
+            <button type="button" id="docPrintToggle" onclick="togglePrintPane()" title="See the real printed pages beside the document, kept up to date as you type" class="px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-[11px] font-black uppercase tracking-widest text-slate-700 hover:border-slate-900"><i class="fas fa-table-columns"></i> Printed pages</button>
+            <button type="button" onclick="previewDocument()" class="px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-[11px] font-black uppercase tracking-widest text-slate-700 hover:border-slate-900"><i class="fas fa-eye"></i> Preview PDF</button>
+            <button type="button" id="docSaveBtn" onclick="saveDocFromEditor()" title="Save form changes now (Ctrl+S)" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-xl text-[11px] font-black uppercase tracking-widest shadow-sm active:scale-95 transition-all"><i class="fas fa-floppy-disk"></i> Save</button>
+            <button type="button" onclick="closeDocEditor()" class="bg-slate-900 text-white px-4 py-2 rounded-xl text-[11px] font-black uppercase tracking-widest hover:bg-blue-600">Done</button>
         </div>
     </div>
     <div id="docToolbar" class="bg-white border-y border-slate-200 min-h-[42px]"><p id="docToolbarHint" class="px-4 py-3 text-xs font-bold text-slate-500"><i class="fas fa-i-cursor"></i> Click in the page to type. The toolbar appears here.</p></div>
+    <div id="docSampleBanner" class="hidden bg-emerald-50 border-b border-emerald-200 px-4 py-1.5 text-xs font-bold text-emerald-800 flex items-center justify-between gap-3">
+        <span><i class="fas fa-eye"></i> <strong>Sample Student Preview Mode</strong> — showing realistic demo data (editing paused; your real placeholders stay safe).</span>
+        <button type="button" onclick="toggleDocSamplePreview(false)" class="px-3 py-1 rounded-lg bg-emerald-600 text-white text-[10px] font-black uppercase tracking-widest hover:bg-emerald-700">Exit Sample Preview</button>
+    </div>
     <div class="flex-1 min-h-0 flex">
     <div id="docScroll" class="flex-1 min-w-0 overflow-auto py-8 px-4">
         <div id="docPage" class="doc-page">
@@ -642,16 +696,32 @@ $default_template = defaultPdfTemplate($scholarship['Name']);
         <div id="docPrintPages" class="flex-1 min-h-0 overflow-auto p-3 space-y-3"></div>
     </aside>
     </div>
-    <div class="bg-white border-t border-slate-200 px-4 py-1.5 text-[11px] font-medium text-slate-500 flex flex-wrap gap-x-5 gap-y-1">
-        <span id="docStatus"></span>
-        <span title="Ctrl+B bold · Ctrl+I italic · Ctrl+U underline · Ctrl+E center · Ctrl+L left · Ctrl+R right · Ctrl+J justify · Ctrl+] / Ctrl+[ size up / down · Ctrl+Shift+&gt; / &lt; next size · Ctrl+Enter new page · Ctrl+Space clear formatting · Ctrl+M indent · Ctrl+Shift+L bullets · Ctrl+Z undo · Ctrl+Y redo · Ctrl+F find · Ctrl+P preview PDF · Ctrl+S save"><b>Word's shortcuts work</b> (Ctrl+B, Ctrl+E, Ctrl+], Ctrl+Enter… hover for all)</span>
-        <span class="ml-auto zoom-bar" role="group" aria-label="Zoom">
-            <button type="button" onclick="setDocZoom(docZoom - 0.1)" title="Zoom out (Ctrl + mouse wheel)">−</button>
-            <span id="docZoomVal" class="zoom-val">100%</span>
-            <button type="button" onclick="setDocZoom(docZoom + 0.1)" title="Zoom in (Ctrl + mouse wheel)">+</button>
-            <button type="button" onclick="setDocZoom(1)" title="Back to 100%">100%</button>
-        </span>
-        <span><b>Insert answer</b> (toolbar) puts a student's answer in the text · copy from a Word file and paste (Ctrl+V) to bring a form in · <b>Table</b> menu for tables · Ctrl+Z undoes</span>
+    <div class="bg-white border-t border-slate-200 px-4 py-1.5 text-[11px] font-medium text-slate-500 flex items-center justify-between gap-3 relative">
+        <span id="docStatus" class="truncate font-semibold"></span>
+        <div class="flex items-center gap-3 shrink-0">
+            <div class="relative">
+                <button type="button" onclick="document.getElementById('docShortcutsPop').classList.toggle('hidden')" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[10px] font-black uppercase tracking-widest text-slate-600">
+                    <i class="fas fa-keyboard"></i> Shortcuts &amp; Tips
+                </button>
+                <div id="docShortcutsPop" class="hidden absolute right-0 bottom-9 w-80 bg-white border border-slate-200 rounded-2xl shadow-2xl p-4 text-[11px] text-slate-600 z-50 space-y-1.5">
+                    <div class="flex items-center justify-between pb-1.5 border-b border-slate-100">
+                        <span class="font-black uppercase tracking-widest text-slate-800 text-[10px]">Word Shortcuts &amp; Tips</span>
+                        <button type="button" onclick="document.getElementById('docShortcutsPop').classList.add('hidden')" class="text-slate-400 hover:text-slate-700 font-black">&times;</button>
+                    </div>
+                    <p><b>Ctrl+S</b> Save · <b>Ctrl+P</b> Preview PDF · <b>Ctrl+Z / Y</b> Undo / Redo</p>
+                    <p><b>Ctrl+B / I / U</b> Bold / Italic / Underline · <b>Ctrl+E / L / R / J</b> Align</p>
+                    <p><b>Ctrl+] / [</b> Font size up/down · <b>Ctrl+Enter</b> New page · <b>Ctrl+Space</b> Clear formatting</p>
+                    <p class="pt-1 border-t border-slate-100 text-slate-500"><b>Tip:</b> Use <b>Insert answer</b> in the toolbar to place student fields, or copy/paste directly from Microsoft Word.</p>
+                </div>
+            </div>
+            <span class="zoom-bar" role="group" aria-label="Zoom">
+                <button type="button" onclick="setDocZoom(docZoom - 0.1)" title="Zoom out (Ctrl + mouse wheel)">−</button>
+                <span id="docZoomVal" class="zoom-val">100%</span>
+                <button type="button" onclick="setDocZoom(docZoom + 0.1)" title="Zoom in (Ctrl + mouse wheel)">+</button>
+                <span class="w-px h-4 bg-slate-200 mx-0.5"></span>
+                <button type="button" onclick="setDocZoom(1)" title="Reset zoom to 100%" class="text-[10px] uppercase tracking-wider">Reset</button>
+            </span>
+        </div>
     </div>
 </div>
 
@@ -4064,8 +4134,8 @@ $default_template = defaultPdfTemplate($scholarship['Name']);
                 if (span.dataset.sys) { span.textContent = '[' + (DOC_SYS[span.dataset.sys] || span.dataset.sys) + ']'; return; }
                 if (span.dataset.pdfField) {
                     const label = span.dataset.label || pdfBlankLabel(span.dataset.pdfField);
-                    // a tick box shows a tick (its name on hover): its label would not fit between its ( )
-                    if (span.classList.contains('sl-check')) { span.textContent = '[✓]'; span.title = 'Tick box: ' + label; return; }
+                    // a tick box shows an empty checkbox chip (its name on hover) so opposing options like Living / Deceased don't both look checked at once
+                    if (span.classList.contains('sl-check')) { span.textContent = '☐'; span.title = 'Checkbox: ' + label; return; }
                     span.textContent = '[' + label + ']';
                     return;
                 }
@@ -4341,6 +4411,7 @@ $default_template = defaultPdfTemplate($scholarship['Name']);
         docEditors.footer.setContent(fbDoc.footer || '');
         [docEditors.header, docEditors.body, docEditors.footer].forEach(ed => ed.undoManager.clear());
         docStatus(docEditors.body);
+        syncDocSaveBadge();
         docEditors.body.focus();
         setDocZoom(docZoom);
         readDocEditors();
@@ -4376,6 +4447,7 @@ $default_template = defaultPdfTemplate($scholarship['Name']);
     }
     let docChangeTimer = null;
     function docChanged() {
+        if (typeof docSamplePreview !== 'undefined' && docSamplePreview) return;
         clearTimeout(docChangeTimer);
         docChangeTimer = setTimeout(() => {
             const before = JSON.stringify([fbDoc.header, fbDoc.body, fbDoc.footer]);
@@ -4623,7 +4695,126 @@ $default_template = defaultPdfTemplate($scholarship['Name']);
         } finally { docPaginating = false; }
     }
 
+    let docSamplePreview = false;
+    function syncDocSaveBadge(saving = false) {
+        const badge = document.getElementById('docSaveBadge');
+        const btn = document.getElementById('docSaveBtn');
+        if (badge) {
+            if (saving) {
+                badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-widest bg-blue-50 text-blue-700 border border-blue-200 shrink-0';
+                badge.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving…';
+            } else if (fbDirty) {
+                badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-widest bg-amber-50 text-amber-700 border border-amber-200 shrink-0';
+                badge.innerHTML = '<i class="fas fa-circle text-[7px]"></i> Unsaved changes';
+            } else {
+                badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-widest bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0';
+                badge.innerHTML = '<i class="fas fa-check-circle"></i> Saved';
+            }
+        }
+        if (btn) {
+            btn.disabled = saving;
+            btn.innerHTML = saving ? '<i class="fas fa-spinner fa-spin"></i> Saving…' : '<i class="fas fa-floppy-disk"></i> Save';
+        }
+    }
+
+    async function saveDocFromEditor() {
+        if (docSamplePreview) toggleDocSamplePreview(false);
+        syncDocSaveBadge(true);
+        try {
+            await saveForm();
+        } finally {
+            syncDocSaveBadge(false);
+        }
+    }
+
+    function docSampleValueFor(span) {
+        const sys = span.dataset.sys || '';
+        const sysMap = {
+            student_name: 'Juan M. Dela Cruz',
+            student_no: '2024-00123',
+            course: 'BS Information Technology',
+            year_level: '3rd Year',
+            email: 'juan.delacruz@tau.edu.ph',
+            contact: '0917-555-0192',
+            scholarship_name: <?= json_encode($scholarship['Name'] ?? 'TAU Merit Scholarship') ?>,
+            application_no: 'APP-2026-0142',
+            date_today: new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
+            page_number: '1',
+            page_count: String((fbDoc && fbDoc.pagesShown) || 1),
+        };
+        if (sys && sysMap[sys]) return sysMap[sys];
+        const raw = (span.dataset.label || span.dataset.pdfField || span.textContent || '').toLowerCase();
+        if (span.classList.contains('sl-check')) {
+            return /deceased|no\b|female/i.test(raw) ? '☐' : '☑';
+        }
+        if (/mother.*name/.test(raw)) return 'Maria S. Dela Cruz';
+        if (/father.*name|guardian/.test(raw)) return 'Roberto P. Dela Cruz';
+        if (/mother.*occ/.test(raw)) return 'Public School Teacher';
+        if (/occ/.test(raw)) return 'Farmer / Self-Employed';
+        if (/educ|attain/.test(raw)) return 'College Graduate';
+        if (/income|salary/.test(raw)) return '₱ 185,000.00';
+        if (/address|barangay|municipality|province/.test(raw)) return 'Malacampa, Camiling, Tarlac';
+        if (/award|honor/.test(raw)) return 'With High Honors (Dean\'s Lister)';
+        if (/course|program|degree/.test(raw)) return 'BS Information Technology';
+        if (/gwa|gpa|grade/.test(raw)) return '1.45';
+        if (/scholarship/.test(raw)) return 'TAU Academic Grant';
+        if (/row1|row2|row3/.test(raw)) return raw.includes('name') ? 'Ana Dela Cruz' : (raw.includes('course') ? 'BS Agriculture - 2nd Yr' : 'UniFAST TES');
+        if (/email/.test(raw)) return 'juan.delacruz@tau.edu.ph';
+        if (/contact|phone|mobile/.test(raw)) return '0917-555-0192';
+        if (/birth|date/.test(raw)) return 'May 14, 2005';
+        if (/name/.test(raw)) return 'Juan M. Dela Cruz';
+        return 'Sample Student Entry';
+    }
+
+    function toggleDocSamplePreview(forceState) {
+        if (!docEditors) return;
+        const next = (typeof forceState === 'boolean') ? forceState : !docSamplePreview;
+        if (next === docSamplePreview) return;
+        docSamplePreview = next;
+        const page = document.getElementById('docPage');
+        const btn = document.getElementById('docSampleToggle');
+        const banner = document.getElementById('docSampleBanner');
+        const zones = [docEditors.header, docEditors.body, docEditors.footer];
+
+        if (docSamplePreview) {
+            readDocEditors();
+            page.classList.add('sample-preview');
+            banner.classList.remove('hidden');
+            if (btn) {
+                btn.classList.add('bg-emerald-600', 'text-white', 'border-emerald-600');
+                btn.classList.remove('bg-white', 'text-emerald-700');
+                btn.innerHTML = '<i class="fas fa-pen-to-square"></i> Exit Sample';
+            }
+            zones.forEach(ed => {
+                ed.mode.set('readonly');
+                ed.getBody().querySelectorAll('span.sl-field').forEach(span => {
+                    if (!span.dataset.origChip) span.dataset.origChip = span.textContent;
+                    span.textContent = docSampleValueFor(span);
+                });
+            });
+        } else {
+            page.classList.remove('sample-preview');
+            banner.classList.add('hidden');
+            if (btn) {
+                btn.classList.remove('bg-emerald-600', 'text-white', 'border-emerald-600');
+                btn.classList.add('bg-white', 'text-emerald-700');
+                btn.innerHTML = '<i class="fas fa-user-check"></i> Sample Data';
+            }
+            zones.forEach(ed => {
+                ed.getBody().querySelectorAll('span.sl-field').forEach(span => {
+                    if (span.dataset.origChip !== undefined) {
+                        span.textContent = span.dataset.origChip;
+                        delete span.dataset.origChip;
+                    }
+                });
+                ed.mode.set('design');
+            });
+        }
+        paginateDoc();
+    }
+
     function closeDocEditor() {
+        if (docSamplePreview) toggleDocSamplePreview(false);
         readDocEditors();
         document.getElementById('docEditor').classList.add('hidden');
         document.getElementById('docEditor').classList.remove('flex');
@@ -4633,6 +4824,7 @@ $default_template = defaultPdfTemplate($scholarship['Name']);
 
     // What is sent: answer spots as data-qi (their question's place in fbFields, the order fields are saved in)
     function docForServer() {
+        if (docSamplePreview) toggleDocSamplePreview(false);
         readDocEditors();
         if (!fbDoc) return null;
         return { body: docMapFields(fbDoc.body, false), header: docMapFields(fbDoc.header, false), footer: docMapFields(fbDoc.footer, false),
@@ -5282,7 +5474,7 @@ $default_template = defaultPdfTemplate($scholarship['Name']);
             const own = b && b.kind === 'field' ? pdfBlankLabel(b.name) : '';
             const ownSays = own && words && own.toLowerCase() !== words.toLowerCase() && own.toLowerCase().includes(words.toLowerCase());
             const name = b && b.kind === 'field' ? (pdfUsage()[b.name] || ownSays || !words || words.length > 40 ? own : words) : '';
-            const tickSpot = (c, wMm) => `<span class="sl-field sl-check" contenteditable="false" data-pdf-field="${esc(c.name)}" data-label="${esc(words || 'Tick')}" style="padding: 0 ${mm(Math.max(0.3, (Math.max(2, wMm ?? c.w * mmW) - 1) / 2))}mm;${c.underline ? ' border-bottom: 0.75pt solid #000000;' : ''}">[✓]</span>`;   // inline (a box of its own width may start a new line)
+            const tickSpot = (c, wMm) => `<span class="sl-field sl-check" contenteditable="false" data-pdf-field="${esc(c.name)}" data-label="${esc(words || 'Tick')}" style="padding: 0 ${mm(Math.max(0.3, (Math.max(2, wMm ?? c.w * mmW) - 1) / 2))}mm;${c.underline ? ' border-bottom: 0.75pt solid #000000;' : ''}">☐</span>`;   // inline (a box of its own width may start a new line)
             const spot = b && b.kind === 'field' && !b.sig
                 ? (b.check ? tickSpot(b, Math.max(3, b.w * mmW)) : `<span class="sl-field" contenteditable="false" data-pdf-field="${esc(b.name)}" data-label="${esc(name)}" style="${answerStyle(b, room, opts.bare)}">[${esc(name)}]</span>`) : null;
             // tick boxes drawn inside a text's ( ) go there, each in its own pair
@@ -5875,6 +6067,7 @@ $default_template = defaultPdfTemplate($scholarship['Name']);
     function setDirty(dirty) {
         fbDirty = dirty;
         document.getElementById('fbDirty').classList.toggle('hidden', !dirty);
+        if (typeof syncDocSaveBadge === 'function') syncDocSaveBadge(false);
     }
 
     async function viewFormVersion(number) {
@@ -6050,6 +6243,7 @@ $default_template = defaultPdfTemplate($scholarship['Name']);
             fbHistory = null;
             fbDirty = false;
             document.getElementById('fbDirty').classList.add('hidden');
+            if (typeof syncDocSaveBadge === 'function') syncDocSaveBadge(false);
             document.getElementById('fbSavedAt').textContent = data.saved_at;
             fbEditingKey = null;
             render();
