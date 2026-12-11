@@ -51,18 +51,7 @@ $all_custom_fields = $stmt_cf->fetchAll(PDO::FETCH_COLUMN);
 
 // ✨ INSTANT SCORING QUERY
 $query = "
-    SELECT a.*, u.*, s.Name as ScholarshipName, s.MinimumGWA,
-        (
-            SELECT GROUP_CONCAT(sc.CriteriaName SEPARATOR '||')
-            FROM scholarship_criteria sc
-            WHERE sc.ScholarshipID = s.ScholarshipID
-        ) AS CriteriaList,
-        (
-            SELECT GROUP_CONCAT(CONCAT(scf.FieldName, '~^~', scf.FieldType, '~^~', COALESCE(aca.AnswerText, '')) SEPARATOR '|~|')
-            FROM application_custom_answers aca
-            JOIN scholarship_custom_fields scf ON aca.FieldID = scf.FieldID
-            WHERE aca.ApplicationID = a.ApplicationID
-        ) AS CustomAnswers
+    SELECT a.*, u.*, s.Name as ScholarshipName, s.MinimumGWA
     FROM application a
     JOIN users u ON a.UserID = u.UserID
     JOIN scholarship s ON a.ScholarshipID = s.ScholarshipID
@@ -85,9 +74,27 @@ $query .= " ORDER BY a.DateSubmitted ASC";
 $stmt = $pdo->prepare($query);
 $stmt->execute($params);
 $applications = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+// Batch-load custom answers in one query instead of a correlated subquery per row
+$answersByApp = [];
+if ($applications) {
+    $appIds = array_map('intval', array_column($applications, 'ApplicationID'));
+    $ansStmt = $pdo->query("
+        SELECT aca.ApplicationID, scf.FieldName, scf.FieldType, COALESCE(aca.AnswerText, '') AS AnswerText
+        FROM application_custom_answers aca
+        JOIN scholarship_custom_fields scf ON aca.FieldID = scf.FieldID
+        WHERE aca.ApplicationID IN (" . implode(',', $appIds) . ")
+    ");
+    foreach ($ansStmt->fetchAll(PDO::FETCH_ASSOC) as $ans) {
+        $answersByApp[(int) $ans['ApplicationID']][] = $ans['FieldName'] . '~^~' . $ans['FieldType'] . '~^~' . $ans['AnswerText'];
+    }
+}
+
 foreach ($applications as &$versionedApplication) {
-    $versionedApplication['CriteriaList'] = implode('||', applicationCriteriaList($pdo, (int) $versionedApplication['ApplicationID']));
-    $versionedApplication['Rubric'] = applicationRubric($pdo, (int) $versionedApplication['ApplicationID']);
+    $aid = (int) $versionedApplication['ApplicationID'];
+    $versionedApplication['CustomAnswers'] = isset($answersByApp[$aid]) ? implode('|~|', $answersByApp[$aid]) : null;
+    $versionedApplication['CriteriaList'] = implode('||', applicationCriteriaList($pdo, $aid));
+    $versionedApplication['Rubric'] = applicationRubric($pdo, $aid);
 }
 unset($versionedApplication);
 ?>

@@ -15,7 +15,7 @@
     if (items.length <= 5) return;
     const LABELS = { stage: 'All stages', status: 'All application statuses', course: 'All courses', review: 'All review statuses', result: 'All AI results', document: 'All documents', resolution: 'All resolutions', category: 'All categories', scholarship: 'All scholarships', waitlist: 'All waitlist states', slots: 'All slot states', outcome: 'All results', rpo: 'RPO: met or missed', rto: 'RTO: met or missed', backup: 'All backups', type: 'All backup types', tested: 'Tested or not', availability: 'Any availability' };
     // Only the sizes that make sense for this many items, then "all of them"
-    const SIZES = [5, 10, 25, 50].filter(n => n < items.length).concat(items.length);
+    const SIZES = [5, 10, 20].filter(n => n < items.length).concat(items.length);
     const STATE_KEY = 'scholarlink_list_' + location.pathname + (listName ? '_' + listName : ''), SIZE_KEY = 'scholarlink_list_size';
     const read = (store, key) => { try { return store.getItem(key); } catch (e) { return null; } };
     const write = (store, key, value) => { try { store.setItem(key, value); } catch (e) {} };

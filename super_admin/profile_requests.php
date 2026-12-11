@@ -63,10 +63,10 @@ $cell = 'px-4 py-3 align-middle';
     </header>
 
     <?php if (isset($_SESSION['success'])): ?>
-        <div class="bg-green-50 text-green-700 p-4 rounded-2xl mb-6 font-bold border border-green-200 text-sm">✅ <?= htmlspecialchars($_SESSION['success']); unset($_SESSION['success']); ?></div>
+        <div class="bg-green-50 text-green-700 p-4 rounded-2xl mb-6 font-bold border border-green-200 text-sm">✅ <?= flashHtml($_SESSION['success']); unset($_SESSION['success']); ?></div>
     <?php endif; ?>
     <?php if (isset($_SESSION['error'])): ?>
-        <div class="bg-red-50 text-red-600 p-4 rounded-2xl mb-6 font-bold border border-red-100 text-sm">⚠️ <?= htmlspecialchars($_SESSION['error']); unset($_SESSION['error']); ?></div>
+        <div class="bg-red-50 text-red-600 p-4 rounded-2xl mb-6 font-bold border border-red-100 text-sm">⚠️ <?= flashHtml($_SESSION['error']); unset($_SESSION['error']); ?></div>
     <?php endif; ?>
 
     <div class="flex flex-wrap gap-2 mb-5">
@@ -86,7 +86,7 @@ $cell = 'px-4 py-3 align-middle';
                 <?php foreach ($section_names as $s): ?><option value="<?= htmlspecialchars($s) ?>"><?= htmlspecialchars($s) ?></option><?php endforeach; ?>
             </select>
             <select id="reqPerPage" class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-bold text-slate-700 outline-none cursor-pointer" aria-label="Rows per page">
-                <option value="10">10 per page</option><option value="25">25 per page</option><option value="50">50 per page</option>
+                <option value="5">5 per page</option><option value="10" selected>10 per page</option><option value="20">20 per page</option><option value="all">Show all</option>
             </select>
         </div>
 
@@ -228,7 +228,8 @@ $cell = 'px-4 py-3 align-middle';
     }
 
     function render() {
-        const per = parseInt($('reqPerPage').value, 10);
+        const perRaw = $('reqPerPage').value;
+        const per = perRaw === 'all' ? Math.max(1, matches.length) : (parseInt(perRaw, 10) || 10);
         const pages = Math.max(1, Math.ceil(matches.length / per));
         page = Math.min(page, pages);
         const start = (page - 1) * per, shown = matches.slice(start, start + per);

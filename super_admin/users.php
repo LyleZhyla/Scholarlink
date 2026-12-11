@@ -24,12 +24,22 @@ try {
     // and their last sign-in from the audit trail
     $stmt = $pdo->query("
         SELECT u.*, p.ProgramName,
-               (SELECT COUNT(*) FROM application a WHERE a.UserID = u.UserID) AS AppCount,
-               (SELECT COUNT(*) FROM application a WHERE a.UserID = u.UserID AND a.Status = 'Approved') AS ScholarCount,
-               (SELECT COUNT(*) FROM scholarship s WHERE s.CreatedBy = u.UserID) AS ScholarshipCount,
+               COALESCE(app_stats.AppCount, 0) AS AppCount,
+               COALESCE(app_stats.ScholarCount, 0) AS ScholarCount,
+               COALESCE(sch_stats.ScholarshipCount, 0) AS ScholarshipCount,
                ll.LastLogin
         FROM users u
         LEFT JOIN program p ON p.ProgramID = u.ProgramID
+        LEFT JOIN (
+            SELECT UserID, COUNT(*) AS AppCount, SUM(Status = 'Approved') AS ScholarCount
+            FROM application
+            GROUP BY UserID
+        ) app_stats ON app_stats.UserID = u.UserID
+        LEFT JOIN (
+            SELECT CreatedBy, COUNT(*) AS ScholarshipCount
+            FROM scholarship
+            GROUP BY CreatedBy
+        ) sch_stats ON sch_stats.CreatedBy = u.UserID
         LEFT JOIN (SELECT UserID, MAX(ActionDate) AS LastLogin FROM audit_log WHERE ActionPerformed = 'Login' GROUP BY UserID) ll ON ll.UserID = u.UserID
         ORDER BY FIELD(u.Role, 'Super_Admin', 'Internal_Admin', 'External_Admin', 'Student'), u.FirstName, u.LastName");
     $users = $stmt->fetchAll();
@@ -195,9 +205,9 @@ unset($_SESSION['old_user_form']);
         <div class="flex items-center gap-3 bg-white px-4 py-2.5 rounded-2xl border border-slate-200 shadow-sm shrink-0 w-full sm:w-auto justify-between sm:justify-start">
             <span class="text-[11px] font-black text-slate-400 uppercase tracking-widest hidden sm:inline">Show:</span>
             <select id="itemsPerPage" onchange="changeItemsPerPage()" class="bg-slate-50 border border-slate-100 text-slate-900 text-sm font-bold rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 block px-3 py-1.5 outline-none cursor-pointer w-full sm:w-auto">
+                <option value="5">5 items</option>
                 <option value="10" selected>10 items</option>
-                <option value="25">25 items</option>
-                <option value="50">50 items</option>
+                <option value="20">20 items</option>
                 <option value="999999">All items</option>
             </select>
         </div>
