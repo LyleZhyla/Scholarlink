@@ -126,7 +126,7 @@ unset($versionedApplication);
     @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 </style>
 
-<main class="flex-1 bg-slate-50 min-h-screen pt-20 lg:pt-0 lg:ml-64 p-4 sm:p-6 lg:p-8 transition-all duration-300">
+<main class="flex-1 bg-slate-50 min-h-screen pt-20 lg:pt-10 lg:ml-64 p-5 sm:p-6 lg:p-10 transition-all duration-300">
     <div class="max-w-7xl mx-auto">
         
         <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 mb-8">

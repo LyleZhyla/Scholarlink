@@ -71,7 +71,7 @@ $attach($history_renewals);
     .tab-inactive { background-color: white; color: #64748b; }
 </style>
 
-<main class="flex-1 bg-slate-50 min-h-screen pt-20 lg:pt-0 lg:ml-64 p-4 sm:p-6 lg:p-8 transition-all duration-300">
+<main class="flex-1 bg-slate-50 min-h-screen pt-20 lg:pt-10 lg:ml-64 p-5 sm:p-6 lg:p-10 transition-all duration-300">
     <div class="max-w-7xl mx-auto">
         
         <header class="mb-6 flex flex-col md:flex-row md:items-end justify-between gap-4">
@@ -81,7 +81,7 @@ $attach($history_renewals);
             </div>
             
             <!-- TABS TOGGLE -->
-            <div class="flex items-center gap-2 bg-white p-1.5 rounded-xl border border-slate-200 shadow-sm">
+            <div class="flex items-center gap-2 bg-white p-1.5 rounded-xl border border-slate-200 shadow-sm lg:mr-10">
                 <button onclick="switchTab('active')" id="tabBtnActive" class="tab-active px-5 py-2.5 rounded-lg text-[12px] font-black uppercase tracking-widest transition-all">
                     <i class="fas fa-exclamation-circle mr-1"></i> Action Required
                 </button>
