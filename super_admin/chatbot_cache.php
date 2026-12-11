@@ -105,6 +105,14 @@ include '../includes/super_sidebar.php';
 $filter_role   = (string) ($_GET['role'] ?? '');
 $filter_source = (string) ($_GET['source'] ?? '');
 $search_q      = trim((string) ($_GET['q'] ?? ''));
+$per_raw       = (string) ($_GET['per'] ?? '10');
+if (!in_array($per_raw, ['5', '10', '15', '20', 'all'], true)) {
+    $per_raw = '10';
+}
+$page          = max(1, (int) ($_GET['page'] ?? 1));
+$total_entries = 0;
+$total_pages   = 1;
+$offset        = 0;
 
 $summary = [
     'total' => 0,
@@ -151,18 +159,46 @@ try {
         $params[] = $like;
     }
 
+    $where_sql = implode(' AND ', $where);
+    $cnt_st = $pdo->prepare("SELECT COUNT(*) FROM chatbot_response_cache WHERE $where_sql");
+    $cnt_st->execute($params);
+    $total_entries = (int) $cnt_st->fetchColumn();
+
+    $per_int = $per_raw === 'all' ? max(1, $total_entries) : (int) $per_raw;
+    $total_pages = max(1, (int) ceil($total_entries / $per_int));
+    if ($page > $total_pages) {
+        $page = $total_pages;
+    }
+    $offset = ($page - 1) * $per_int;
+    $limit_sql = $per_raw === 'all' ? '' : " LIMIT $per_int OFFSET $offset";
+
     $st = $pdo->prepare("
         SELECT CacheID, RoleScope, NormalizedQuestion, SampleQuestion, ResponseText,
                Source, HitCount, LastHitAt, CreatedAt, UpdatedAt, ExpiresAt
         FROM chatbot_response_cache
-        WHERE " . implode(' AND ', $where) . "
+        WHERE $where_sql
         ORDER BY HitCount DESC, (Source = 'AI_Cache') DESC, UpdatedAt DESC
+        $limit_sql
     ");
     $st->execute($params);
     $entries = $st->fetchAll(PDO::FETCH_ASSOC);
 } catch (PDOException $e) {
     $_SESSION['error'] = 'Could not load chatbot cache table. Run php tools/migrate.php first.';
 }
+
+$cache_page_url = function (array $overrides) use ($search_q, $filter_role, $filter_source, $per_raw, $page): string {
+    $q = array_merge([
+        'q'      => $search_q,
+        'role'   => $filter_role,
+        'source' => $filter_source,
+        'per'    => $per_raw,
+        'page'   => $page,
+    ], $overrides);
+    $q = array_filter($q, fn($v) => $v !== '' && $v !== null);
+    return '?' . http_build_query($q);
+};
+$showing_start = $total_entries > 0 ? ($offset + 1) : 0;
+$showing_end   = $total_entries > 0 ? min($offset + count($entries), $total_entries) : 0;
 
 $role_badge = [
     'Student'        => 'bg-emerald-50 text-emerald-700 border-emerald-200',
@@ -179,7 +215,7 @@ $role_badge = [
             <h2 class="text-3xl lg:text-4xl font-black text-slate-900 tracking-tight">ISKO AI Cache &amp; Knowledge Base</h2>
             <p class="text-slate-500 font-medium mt-1">Manage zero-API cached answers, promote popular student questions to permanent FAQs, and monitor Gemini API budget savings.</p>
         </div>
-        <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+        <div class="flex flex-wrap items-center gap-2.5 shrink-0 lg:pr-12">
             <button type="button" onclick="openCacheModal()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-3 rounded-xl font-black text-xs uppercase tracking-widest shadow-md active:scale-95 transition-all">
                 + Add FAQ / Answer
             </button>
@@ -254,8 +290,18 @@ $role_badge = [
             <option value="FAQ" <?= $filter_source === 'FAQ' ? 'selected' : '' ?>>Permanent FAQ</option>
             <option value="AI_Cache" <?= $filter_source === 'AI_Cache' ? 'selected' : '' ?>>Auto-Learned AI Cache</option>
         </select>
+        <div class="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">
+            <span class="text-[11px] font-black text-slate-500 uppercase tracking-widest">Show:</span>
+            <select name="per" onchange="this.form.submit()" class="bg-transparent text-sm font-bold text-slate-800 outline-none cursor-pointer py-1">
+                <option value="5" <?= $per_raw === '5' ? 'selected' : '' ?>>5</option>
+                <option value="10" <?= $per_raw === '10' ? 'selected' : '' ?>>10</option>
+                <option value="15" <?= $per_raw === '15' ? 'selected' : '' ?>>15</option>
+                <option value="20" <?= $per_raw === '20' ? 'selected' : '' ?>>20</option>
+                <option value="all" <?= $per_raw === 'all' ? 'selected' : '' ?>>All</option>
+            </select>
+        </div>
         <button type="submit" class="bg-slate-900 hover:bg-blue-600 text-white px-5 py-2.5 rounded-xl font-black text-xs uppercase tracking-widest transition-all">Filter</button>
-        <?php if ($filter_role !== '' || $filter_source !== '' || $search_q !== ''): ?>
+        <?php if ($filter_role !== '' || $filter_source !== '' || $search_q !== '' || $per_raw !== '10'): ?>
             <a href="chatbot_cache.php" class="text-center bg-slate-100 hover:bg-slate-200 text-slate-600 px-4 py-2.5 rounded-xl font-black text-xs uppercase tracking-widest transition-all">Reset</a>
         <?php endif; ?>
     </form>
@@ -263,7 +309,7 @@ $role_badge = [
     <!-- ENTRIES LIST -->
     <div class="bg-white rounded-[1.5rem] border border-slate-200 shadow-sm overflow-hidden">
         <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
-            <h3 class="font-black text-slate-900 text-sm uppercase tracking-widest">Stored Knowledge Entries (<?= count($entries) ?>)</h3>
+            <h3 class="font-black text-slate-900 text-sm uppercase tracking-widest">Stored Knowledge Entries (<?= number_format($total_entries) ?>)</h3>
             <span class="text-xs font-bold text-slate-400">Personal student queries are never stored here</span>
         </div>
 
@@ -337,6 +383,29 @@ $role_badge = [
                     </div>
                 </div>
                 <?php endforeach; ?>
+            </div>
+
+            <!-- CENTERED PAGINATION BAR -->
+            <div class="flex flex-col items-center justify-center gap-2.5 px-6 py-5 border-t border-slate-100 bg-slate-50/40 text-center">
+                <?php if ($total_pages > 1): ?>
+                    <nav class="flex flex-wrap items-center justify-center gap-1.5" aria-label="Knowledge base pages">
+                        <a href="<?= $page > 1 ? htmlspecialchars($cache_page_url(['page' => $page - 1])) : '#' ?>"
+                           class="w-9 h-9 rounded-xl font-black text-xs flex items-center justify-center transition-all <?= $page <= 1 ? 'bg-slate-100 text-slate-400 pointer-events-none' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 shadow-sm' ?>">&larr;</a>
+                        <?php for ($i = 1; $i <= $total_pages; $i++):
+                            if ($i === 1 || $i === $total_pages || abs($i - $page) <= 1): ?>
+                                <a href="<?= htmlspecialchars($cache_page_url(['page' => $i])) ?>"
+                                   class="w-9 h-9 rounded-xl font-black text-xs flex items-center justify-center transition-all <?= $i === $page ? 'bg-blue-600 text-white shadow-sm' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 shadow-sm' ?>"><?= $i ?></a>
+                            <?php elseif (abs($i - $page) === 2): ?>
+                                <span class="w-7 h-9 flex items-center justify-center text-slate-400 font-bold">…</span>
+                            <?php endif;
+                        endfor; ?>
+                        <a href="<?= $page < $total_pages ? htmlspecialchars($cache_page_url(['page' => $page + 1])) : '#' ?>"
+                           class="w-9 h-9 rounded-xl font-black text-xs flex items-center justify-center transition-all <?= $page >= $total_pages ? 'bg-slate-100 text-slate-400 pointer-events-none' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 shadow-sm' ?>">&rarr;</a>
+                    </nav>
+                <?php endif; ?>
+                <div class="text-[11px] font-black text-slate-500 uppercase tracking-widest">
+                    Showing <?= number_format($showing_start) ?>–<?= number_format($showing_end) ?> of <?= number_format($total_entries) ?> entr<?= $total_entries === 1 ? 'y' : 'ies' ?>
+                </div>
             </div>
         <?php endif; ?>
     </div>
