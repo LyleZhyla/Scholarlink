@@ -76,8 +76,9 @@ if ($flash): ?>
     .dataTable-info { color: #64748b; font-size: 0.875rem; font-weight: bold; text-transform: uppercase; letter-spacing: 0.05em; }
     
     /* ✨ RESPONSIVE MOBILE FIXES */
-    .dataTable-top, .dataTable-bottom { padding: 1rem 0; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
-    .dataTable-pagination ul { display: flex; flex-wrap: wrap; gap: 0.25rem; justify-content: flex-end; margin: 0; padding: 0; list-style: none; }
+    .dataTable-top { padding: 1rem 0; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+    .dataTable-bottom { padding: 1rem 0; display: flex; flex-direction: column-reverse; align-items: center; justify-content: center; gap: 0.75rem; text-align: center; }
+    .dataTable-pagination ul { display: flex; flex-wrap: wrap; gap: 0.25rem; justify-content: center; margin: 0; padding: 0; list-style: none; }
     
     @media (max-width: 768px) {
         .dataTable-top, .dataTable-bottom { flex-direction: column; text-align: center; justify-content: center; }

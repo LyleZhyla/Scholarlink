@@ -186,9 +186,9 @@ $evaluators_payload = array_map(fn($e) => [
             <button type="button" onclick="resetCfFilters()" class="mt-4 bg-slate-900 hover:bg-red-600 text-white px-6 py-2.5 rounded-xl font-black text-xs uppercase tracking-widest">Reset Filters</button>
         </div>
 
-        <div id="cfPaginationWrap" class="flex flex-col sm:flex-row items-center justify-between mt-5 gap-3 bg-white border border-slate-200 rounded-2xl px-5 py-3.5 shadow-sm">
+        <div id="cfPaginationWrap" class="flex flex-col items-center justify-center mt-6 gap-2.5 bg-white border border-slate-200 rounded-2xl px-5 py-4 shadow-sm text-center">
+            <div id="cfPaginationBtns" class="flex flex-wrap items-center justify-center gap-1.5"></div>
             <div id="cfPageInfo" class="text-[11px] font-black text-slate-500 uppercase tracking-widest"></div>
-            <div id="cfPaginationBtns" class="flex flex-wrap justify-center gap-1.5"></div>
         </div>
         <?php endif; ?>
     </div>

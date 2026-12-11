@@ -271,10 +271,9 @@ $field = 'bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm fon
         </div>
 
         <!-- Paging -->
-        <div class="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 border-t border-slate-100">
-            <p class="text-[11px] font-black text-slate-400 uppercase tracking-widest">Showing <?= number_format($offset + 1) ?>–<?= number_format($offset + count($scholars)) ?> of <?= number_format($match_count) ?></p>
+        <div class="flex flex-col items-center justify-center gap-2.5 px-4 py-4 border-t border-slate-100 text-center">
             <?php if ($pages > 1): ?>
-                <nav class="flex flex-wrap gap-1.5" aria-label="Pages">
+                <nav class="flex flex-wrap items-center justify-center gap-1.5" aria-label="Pages">
                     <?php
                     $page_link = function ($label, int $target, bool $active = false, bool $disabled = false) use ($ledger_url) {
                         $class = 'min-w-9 h-9 px-3 rounded-lg text-xs font-black flex items-center justify-center ';
@@ -290,6 +289,7 @@ $field = 'bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm fon
                     ?>
                 </nav>
             <?php endif; ?>
+            <p class="text-[11px] font-black text-slate-400 uppercase tracking-widest">Showing <?= number_format($offset + 1) ?>–<?= number_format($offset + count($scholars)) ?> of <?= number_format($match_count) ?></p>
         </div>
         <?php endif; ?>
     </div>

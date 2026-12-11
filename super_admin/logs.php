@@ -305,12 +305,9 @@ $showing_end = $total_logs > 0 ? min($offset + count($logs), $total_logs) : 0;
     </div>
 
     <?php if ($total_logs > 0): ?>
-    <div class="flex flex-col sm:flex-row items-center justify-between mt-6 gap-3 bg-white border border-slate-200 rounded-2xl px-5 py-3.5 shadow-sm mb-6">
-        <div class="text-[11px] font-black text-slate-500 uppercase tracking-widest">
-            Showing <?= number_format($showing_start) ?>–<?= number_format($showing_end) ?> of <?= number_format($total_logs) ?> logs
-        </div>
+    <div class="flex flex-col items-center justify-center mt-6 gap-2.5 bg-white border border-slate-200 rounded-2xl px-5 py-4 shadow-sm mb-6 text-center">
         <?php if ($total_pages > 1): ?>
-        <nav class="flex flex-wrap justify-center gap-1.5" aria-label="Audit log pages">
+        <nav class="flex flex-wrap items-center justify-center gap-1.5" aria-label="Audit log pages">
             <a href="<?= $page > 1 ? htmlspecialchars($page_url(['page' => $page - 1])) : '#' ?>"
                class="w-9 h-9 rounded-xl font-black text-xs flex items-center justify-center transition-all <?= $page <= 1 ? 'bg-slate-100 text-slate-400 pointer-events-none' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100' ?>">&larr;</a>
             <?php for ($i = 1; $i <= $total_pages; $i++):
@@ -325,6 +322,9 @@ $showing_end = $total_logs > 0 ? min($offset + count($logs), $total_logs) : 0;
                class="w-9 h-9 rounded-xl font-black text-xs flex items-center justify-center transition-all <?= $page >= $total_pages ? 'bg-slate-100 text-slate-400 pointer-events-none' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100' ?>">&rarr;</a>
         </nav>
         <?php endif; ?>
+        <div class="text-[11px] font-black text-slate-500 uppercase tracking-widest">
+            Showing <?= number_format($showing_start) ?>–<?= number_format($showing_end) ?> of <?= number_format($total_logs) ?> logs
+        </div>
     </div>
     <?php endif; ?>
 </main>

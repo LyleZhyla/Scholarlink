@@ -216,9 +216,9 @@ asort($doc_options, SORT_NATURAL | SORT_FLAG_CASE);
             <button type="button" onclick="resetAiFilters()" class="mt-4 bg-slate-900 hover:bg-purple-600 text-white px-6 py-2.5 rounded-xl font-black text-xs uppercase tracking-widest">Reset Filters</button>
         </div>
 
-        <div id="aiPaginationWrap" class="flex flex-col sm:flex-row items-center justify-between mt-5 gap-3 bg-white border border-slate-200 rounded-2xl px-5 py-3.5 shadow-sm">
+        <div id="aiPaginationWrap" class="flex flex-col items-center justify-center mt-6 gap-2.5 bg-white border border-slate-200 rounded-2xl px-5 py-4 shadow-sm text-center">
+            <div id="aiPaginationBtns" class="flex flex-wrap items-center justify-center gap-1.5"></div>
             <div id="aiPageInfo" class="text-[11px] font-black text-slate-500 uppercase tracking-widest"></div>
-            <div id="aiPaginationBtns" class="flex flex-wrap justify-center gap-1.5"></div>
         </div>
         <?php endif; ?>
     </div>

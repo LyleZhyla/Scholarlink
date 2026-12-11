@@ -205,9 +205,9 @@ $cell = 'px-4 py-3 align-middle';
             <p class="text-slate-500 font-bold text-sm" id="reqEmptyText"><?= $is_pending ? 'No requests are waiting. You are all caught up.' : 'Nothing ' . strtolower($tabs[$tab]) . ' yet.' ?></p>
         </div>
 
-        <div class="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 border-t border-slate-100">
+        <div class="flex flex-col items-center justify-center gap-2.5 px-4 py-4 border-t border-slate-100 text-center">
+            <div id="reqPager" class="flex flex-wrap items-center justify-center gap-1.5"></div>
             <p id="reqInfo" class="text-[11px] font-black text-slate-400 uppercase tracking-widest"></p>
-            <div id="reqPager" class="flex flex-wrap gap-1.5"></div>
         </div>
     </div>
 </main>
