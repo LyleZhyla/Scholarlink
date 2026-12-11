@@ -287,9 +287,9 @@ foreach ($appeals as $ap) {
     </div>
 
     <!-- PAGINATION BAR -->
-    <div id="appealsPaginationWrap" class="flex flex-col sm:flex-row items-center justify-between mt-5 gap-3 bg-white border border-slate-200 rounded-2xl px-5 py-3.5 shadow-sm">
+    <div id="appealsPaginationWrap" class="flex flex-col items-center justify-center mt-6 gap-2.5 bg-white border border-slate-200 rounded-2xl px-5 py-4 shadow-sm text-center">
+        <div id="appealsPaginationBtns" class="flex flex-wrap items-center justify-center gap-1.5"></div>
         <div id="appealsPageInfo" class="text-[11px] font-black text-slate-500 uppercase tracking-widest"></div>
-        <div id="appealsPaginationBtns" class="flex flex-wrap justify-center gap-1.5"></div>
     </div>
     <?php endif; ?>
 </main>
