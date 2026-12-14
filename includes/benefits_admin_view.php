@@ -3,6 +3,7 @@
 // One table row per scholar, filtered, sorted and paged by the database, so it stays short and quick with any number of
 // scholars. "Manage" opens that scholar's forms and release history under the row; only the current page loads them.
 require_once __DIR__ . '/benefit_releases.php';
+require_once __DIR__ . '/colleges.php';
 $role = $_SESSION['role'] ?? ''; $me = (int) ($_SESSION['user_id'] ?? 0);
 
 // ---------- Who may see what ----------
@@ -12,7 +13,7 @@ elseif ($role === 'External_Admin') { $authority_where .= ' AND s.CreatedBy = ?'
 
 $ledger_sql = "
     SELECT a.ApplicationID, a.UserID, a.Status AS ApplicationStatus, a.DecisionAt AS ApprovedAt,
-           u.StudentID_Num, u.FirstName, u.LastName, u.YearLevel, u.ProgramID, p.ProgramName,
+           u.StudentID_Num, u.FirstName, u.LastName, u.YearLevel, u.ProgramID, u.Major, p.ProgramName,
            s.ScholarshipID, s.Name AS ScholarshipName,
            ba.BenefitAccountID, COALESCE(ba.TotalEntitlement, s.AwardAmount, 0) AS TotalEntitlement,
            COALESCE(ba.ReleaseFrequency, NULLIF(s.ReleaseFrequency, ''), 'Per Semester') AS ReleaseFrequency, ba.Notes,
@@ -66,7 +67,7 @@ foreach (['q', 'scholarship', 'program', 'payment', 'sort', 'per', 'page', 'open
 }
 $q = trim((string) ($_GET['q'] ?? ''));
 $f_scholarship = isset($scholarship_options[(int) ($_GET['scholarship'] ?? 0)]) ? (int) $_GET['scholarship'] : 0;
-$f_program = isset($program_options[(int) ($_GET['program'] ?? 0)]) ? (int) $_GET['program'] : 0;
+$f_program = normalizeCollegeProgramFilter($pdo, (string) ($_GET['program'] ?? ''));
 $f_payment = isset($payment_choices[$_GET['payment'] ?? '']) ? (string) ($_GET['payment'] ?? '') : '';
 $sort = isset($sort_choices[$_GET['sort'] ?? '']) ? $_GET['sort'] : 'name-asc';
 $per_raw = (string) ($_GET['per'] ?? '10');
@@ -81,7 +82,7 @@ if ($q !== '') {
     array_push($filter_params, "%$q%", "%$q%", "%$q%");
 }
 if ($f_scholarship) { $filter_sql[] = 'ScholarshipID = ?'; $filter_params[] = $f_scholarship; }
-if ($f_program) { $filter_sql[] = 'ProgramID = ?'; $filter_params[] = $f_program; }
+if ($f_program !== '') { appendCollegeProgramSqlFilter($pdo, $f_program, 'ProgramID', 'Major', $filter_sql, $filter_params, false); }
 if ($f_payment === 'none') $filter_sql[] = 'ReleasedAmount = 0';
 elseif ($f_payment === 'partial') $filter_sql[] = 'ReleasedAmount > 0 AND UnpaidAmount > 0';
 elseif ($f_payment === 'paid') $filter_sql[] = 'ReleasedAmount > 0 AND UnpaidAmount = 0';
@@ -114,11 +115,11 @@ if ($scholars) {
 $today = (new DateTime('today', new DateTimeZone('Asia/Manila')))->format('Y-m-d');
 
 // Links and forms keep the current filters
-$current = array_filter(['q' => $q, 'scholarship' => $f_scholarship ?: '', 'program' => $f_program ?: '', 'payment' => $f_payment, 'sort' => $sort, 'per' => $per, 'page' => $page], fn($v) => $v !== '');
+$current = array_filter(['q' => $q, 'scholarship' => $f_scholarship ?: '', 'program' => $f_program, 'payment' => $f_payment, 'sort' => $sort, 'per' => $per, 'page' => $page], fn($v) => $v !== '');
 $ledger_url = fn(array $changes) => '?' . http_build_query(array_merge($current, $changes));
 $return_query = http_build_query($current);
 $open_id = (int) ($_GET['open'] ?? 0);
-$has_filters = $q !== '' || $f_scholarship || $f_program || $f_payment !== '';
+$has_filters = $q !== '' || $f_scholarship || $f_program !== '' || $f_payment !== '';
 
 // A column heading sorts by that column; clicking it again reverses the order
 $sort_heading = function (string $key, string $first_dir, string $class = '') use ($sort_columns, $sort_key, $sort_dir, $ledger_url) {
@@ -154,9 +155,8 @@ $field = 'bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm fon
                 <option value="">All scholarships</option>
                 <?php foreach ($scholarship_options as $id => $name): ?><option value="<?= $id ?>" <?= $id === $f_scholarship ? 'selected' : '' ?>><?= htmlspecialchars($name) ?></option><?php endforeach; ?>
             </select>
-            <select name="program" aria-label="Course" class="<?= $field ?> cursor-pointer">
-                <option value="">All courses</option>
-                <?php foreach ($program_options as $id => $name): ?><option value="<?= $id ?>" <?= $id === $f_program ? 'selected' : '' ?>><?= htmlspecialchars($name) ?></option><?php endforeach; ?>
+            <select name="program" aria-label="College or Program" class="<?= $field ?> cursor-pointer">
+                <?= renderCollegeProgramOptions($pdo, $f_program, [], 'All Colleges & Programs') ?>
             </select>
             <select name="payment" aria-label="Payment status" class="<?= $field ?> cursor-pointer">
                 <?php foreach ($payment_choices as $value => $label): ?><option value="<?= $value ?>" <?= $value === $f_payment ? 'selected' : '' ?>><?= $label ?></option><?php endforeach; ?>

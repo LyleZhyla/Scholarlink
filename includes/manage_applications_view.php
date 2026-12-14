@@ -6,6 +6,7 @@ require_once __DIR__ . '/application_authority.php';
 require_once __DIR__ . '/scholarship_config_versions.php';
 require_once __DIR__ . '/scoring_rubrics.php';
 require_once __DIR__ . '/review_center.php';
+require_once __DIR__ . '/colleges.php';
 
 $mode = $manage_apps_mode ?? 'super';
 $is_super    = ($mode === 'super');
@@ -63,15 +64,17 @@ if ($active_tab === 'pending') {
 
 $query = "
     SELECT a.ApplicationID, a.UserID, a.ScholarshipID, a.Status, a.DateSubmitted, a.ConfigurationVersionID,
-           u.FirstName, u.LastName, u.StudentID_Num, u.Major, u.GPA, u.Email, u.ContactNumber,
+           u.FirstName, u.LastName, u.StudentID_Num, u.ProgramID, u.Major, u.GPA, u.Email, u.ContactNumber,
            u.Gender, u.DateOfBirth, u.LRN, u.PhilSysID, u.FourPsID,
            u.StreetBarangay, u.CityMunicipality, u.Province, u.ZipCode,
            u.FatherFirstName, u.FatherMiddleName, u.FatherLastName,
            u.MotherFirstName, u.MotherMiddleName, u.MotherLastName,
            u.DisabilityType, u.IndigenousGroup, u.IsSoloParentChild, u.IsFirstGenStudent,
+           p.ProgramName,
            s.Name AS ScholarshipName, s.MinimumGWA $extra_cols
     FROM application a
     JOIN users u ON a.UserID = u.UserID
+    LEFT JOIN program p ON p.ProgramID = u.ProgramID
     JOIN scholarship s ON a.ScholarshipID = s.ScholarshipID
     $extra_join
     WHERE $status_condition
@@ -252,12 +255,9 @@ if ($applications) {
                         <div class="absolute inset-y-0 left-4 flex items-center pointer-events-none">
                             <i class="fas fa-graduation-cap text-slate-400 group-focus-within:text-blue-500 transition-colors"></i>
                         </div>
-                        <input type="search" id="courseSearch" list="courseList" oninput="predictiveSearch()" placeholder="Type course..." autocomplete="off" class="w-full bg-slate-50 border border-slate-200 pl-11 pr-4 py-3.5 rounded-xl text-sm font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all">
-                        <datalist id="courseList">
-                            <?php foreach ($courses as $c): ?>
-                                <option value="<?= htmlspecialchars($c['Major']) ?>"></option>
-                            <?php endforeach; ?>
-                        </datalist>
+                        <select id="courseSearch" onchange="predictiveSearch()" aria-label="Filter by College or Program" class="w-full bg-slate-50 border border-slate-200 pl-11 pr-4 py-3.5 rounded-xl text-sm font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all cursor-pointer">
+                            <?= renderCollegeProgramOptions($pdo, '', [], 'All Colleges & Programs') ?>
+                        </select>
                     </div>
                     <div class="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 shrink-0">
                         <span class="text-[11px] font-black text-slate-500 uppercase tracking-widest">Show:</span>
@@ -284,11 +284,16 @@ if ($applications) {
                     <p class="text-sm font-bold text-slate-400">There are no applications matching your current search or filters.</p>
                 </div>
 
-                <?php foreach ($applications as $app): ?>
+                <?php foreach ($applications as $app):
+                    $appProgramLabel = (string) ($app['ProgramName'] ?: ($app['Major'] ?? ''));
+                    $appCollegeCode  = collegeCodeForProgram($appProgramLabel);
+                ?>
                     <div class="bg-white rounded-2xl border border-slate-200 shadow-sm hover:shadow-md transition-all p-4 flex flex-col xl:flex-row items-start xl:items-center justify-between gap-4 group app-card"
                          data-name="<?= strtolower(htmlspecialchars($app['FirstName'] . ' ' . $app['LastName'] . ' ' . $app['StudentID_Num'])) ?>"
                          data-scholarship="<?= strtolower(htmlspecialchars($app['ScholarshipName'])) ?>"
-                         data-course="<?= strtolower(htmlspecialchars($app['Major'] ?? '')) ?>">
+                         data-course="<?= strtolower(htmlspecialchars($appProgramLabel)) ?>"
+                         data-program-id="<?= (int) ($app['ProgramID'] ?? 0) ?>"
+                         data-college="<?= htmlspecialchars($appCollegeCode) ?>">
 
                         <div class="flex items-center gap-4 w-full xl:w-1/4 shrink-0">
                             <div class="w-12 h-12 bg-blue-50 text-blue-600 rounded-full flex items-center justify-center font-black text-lg shrink-0">
@@ -308,9 +313,12 @@ if ($applications) {
                         </div>
 
                         <div class="flex-1 min-w-0 w-full xl:w-auto xl:px-4">
-                            <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-0.5">Applied For &amp; Course</p>
+                            <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-0.5">Applied For &amp; College / Program</p>
                             <p class="text-[13px] font-bold text-slate-800 truncate" title="<?= htmlspecialchars($app['ScholarshipName']) ?>"><?= htmlspecialchars($app['ScholarshipName']) ?></p>
-                            <p class="text-[11px] font-bold text-slate-500 truncate"><?= htmlspecialchars($app['Major'] ?? 'N/A') ?></p>
+                            <p class="text-[11px] font-bold text-slate-500 truncate">
+                                <?php if ($appCollegeCode !== 'OTHER'): ?><span class="text-blue-600 font-black"><?= htmlspecialchars($appCollegeCode) ?></span> · <?php endif; ?>
+                                <?= htmlspecialchars($appProgramLabel ?: 'N/A') ?>
+                            </p>
                         </div>
 
                         <div class="flex items-center gap-6 w-full xl:w-auto shrink-0 justify-between xl:justify-end">
@@ -716,15 +724,22 @@ if ($applications) {
     function predictiveSearch() {
         const query       = (document.getElementById('liveSearch')?.value || '').toLowerCase().trim();
         const schQuery    = (document.getElementById('scholarshipSearch')?.value || '').toLowerCase().trim();
-        const courseQuery = (document.getElementById('courseSearch')?.value || '').toLowerCase().trim();
+        const courseVal   = (document.getElementById('courseSearch')?.value || '').trim();
 
         filteredCards = masterCards.filter(card => {
             const cardName  = card.getAttribute('data-name') || '';
             const cardSch   = card.getAttribute('data-scholarship') || '';
-            const cardMajor = card.getAttribute('data-course') || '';
+            let matchCourse = true;
+            if (courseVal.startsWith('college:')) {
+                matchCourse = (card.getAttribute('data-college') || '') === courseVal.slice(8);
+            } else if (courseVal.startsWith('program:')) {
+                matchCourse = (card.getAttribute('data-program-id') || '') === courseVal.slice(8);
+            } else if (courseVal !== '') {
+                matchCourse = (card.getAttribute('data-course') || '').includes(courseVal.toLowerCase());
+            }
             return (!query || cardName.includes(query))
                 && (!schQuery || cardSch.includes(schQuery))
-                && (!courseQuery || cardMajor.includes(courseQuery));
+                && matchCourse;
         });
         currentPage = 1;
         renderPagination();

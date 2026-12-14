@@ -15,6 +15,7 @@ if (!isset($_SESSION['logged_in']) || $_SESSION['role'] !== 'Super_Admin') {
     exit();
 }
 include '../includes/db_connect.php';
+require_once '../includes/colleges.php';
 include '../includes/header.php';
 include '../includes/super_sidebar.php';
 
@@ -26,7 +27,7 @@ const USER_ROLE_LABELS = [
 ];
 
 // Sanitize GET parameters
-foreach (['q', 'role', 'status', 'applied', 'year', 'per', 'page'] as $k) {
+foreach (['q', 'role', 'status', 'applied', 'year', 'program', 'per', 'page'] as $k) {
     if (isset($_GET[$k]) && !is_string($_GET[$k])) unset($_GET[$k]);
 }
 $f_q       = trim((string) ($_GET['q'] ?? ''));
@@ -37,6 +38,7 @@ if (!in_array($f_status, ['', 'active', 'archived'], true)) $f_status = '';
 $f_applied = (string) ($_GET['applied'] ?? '');
 if (!in_array($f_applied, ['', 'yes', 'no'], true)) $f_applied = '';
 $f_year    = trim((string) ($_GET['year'] ?? ''));
+$f_program = normalizeCollegeProgramFilter($pdo, (string) ($_GET['program'] ?? ''));
 
 $per_raw = (string) ($_GET['per'] ?? '10');
 if (!in_array($per_raw, ['5', '10', '20', 'all'], true)) $per_raw = '10';
@@ -45,6 +47,7 @@ $page = max(1, (int) ($_GET['page'] ?? 1));
 $role_counts = [];
 $status_counts = [];
 $year_counts = [];
+$program_counts = [];
 $students_applied = 0;
 $students_total = 0;
 $total_all_users = 0;
@@ -69,6 +72,9 @@ try {
 
     foreach ($pdo->query("SELECT COALESCE(NULLIF(YearLevel, ''), 'Not set') AS y, COUNT(*) AS c FROM users WHERE Role = 'Student' GROUP BY y ORDER BY y")->fetchAll(PDO::FETCH_ASSOC) as $r) {
         $year_counts[$r['y']] = (int) $r['c'];
+    }
+    foreach ($pdo->query("SELECT ProgramID, COUNT(*) AS c FROM users WHERE Role = 'Student' AND ProgramID IS NOT NULL GROUP BY ProgramID")->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $program_counts[(int) $r['ProgramID']] = (int) $r['c'];
     }
 
     // 2. Build filtered WHERE clause
@@ -101,6 +107,9 @@ try {
             $where[] = "u.Role = 'Student' AND u.YearLevel = :year";
             $params[':year'] = $f_year;
         }
+    }
+    if ($f_program !== '') {
+        appendCollegeProgramSqlFilter($pdo, $f_program, 'u.ProgramID', 'u.Major', $where, $params, true, 'up');
     }
 
     $from_sql = "
@@ -183,6 +192,7 @@ $active_filters = array_filter([
     'status'  => $f_status,
     'applied' => $f_applied,
     'year'    => $f_year,
+    'program' => $f_program,
 ], fn($v) => $v !== '');
 $user_page_url = function (array $overrides) use ($active_filters, $per_raw, $page): string {
     $q = array_merge($active_filters, ['per' => $per_raw, 'page' => $page], $overrides);
@@ -257,7 +267,7 @@ $showing_end   = $total_matching > 0 ? min($offset + count($users), $total_match
     <form method="GET" class="bg-white p-6 rounded-[2rem] border border-slate-200 shadow-sm mb-6">
         <input type="hidden" name="per" value="<?= htmlspecialchars($per_raw) ?>">
         <div class="flex flex-col gap-4">
-            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4">
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
                 <div>
                     <label class="block text-[12px] font-black text-slate-900 uppercase tracking-widest mb-2">Search</label>
                     <input type="search" name="q" value="<?= htmlspecialchars($f_q) ?>" placeholder="Name, email, student no., org..." autocomplete="off" class="<?= $filter_input ?> cursor-text placeholder:font-medium">
@@ -271,6 +281,13 @@ $showing_end   = $total_matching > 0 ? min($offset + count($users), $total_match
                             <option value="<?= $r ?>" <?= $f_role === $r ? 'selected' : '' ?>><?= USER_ROLE_LABELS[$r] ?> (<?= $role_counts[$r] ?? 0 ?>)</option>
                         <?php endforeach; ?>
                         <option value="admins" <?= $f_role === 'admins' ? 'selected' : '' ?>>All administrators (<?= ($role_counts['Internal_Admin'] ?? 0) + ($role_counts['Super_Admin'] ?? 0) ?>)</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-[12px] font-black text-slate-900 uppercase tracking-widest mb-2">College / Program</label>
+                    <select name="program" onchange="this.form.submit()" class="<?= $filter_input ?> cursor-pointer">
+                        <?= renderCollegeProgramOptions($pdo, $f_program, $program_counts, 'All Colleges & Programs') ?>
                     </select>
                 </div>
 
@@ -358,7 +375,9 @@ $showing_end   = $total_matching > 0 ? min($offset + count($users), $total_match
                 $details = [];
                 if ($role === 'Student') {
                     $details[] = ['🪪', $u['StudentID_Num'] ? 'ID ' . htmlspecialchars($u['StudentID_Num']) : 'No student number yet'];
-                    $program = trim(($u['ProgramName'] ?? '') . ($u['YearLevel'] ? ' · ' . $u['YearLevel'] : ''), ' ·');
+                    $college_code = collegeCodeForProgram($u['ProgramName'] ?? '');
+                    $college_prefix = ($college_code !== 'OTHER' && !empty($u['ProgramName'])) ? $college_code . ' · ' : '';
+                    $program = trim($college_prefix . ($u['ProgramName'] ?? '') . ($u['YearLevel'] ? ' · ' . $u['YearLevel'] : ''), ' ·');
                     $details[] = ['📚', $program !== '' ? htmlspecialchars($program) : 'Program not set'];
                     $details[] = ['📄', $u['AppCount'] > 0 ? $u['AppCount'] . ' application' . ($u['AppCount'] == 1 ? '' : 's') . ($u['ScholarCount'] > 0 ? ' · ' . $u['ScholarCount'] . ' approved' : '') : 'Never applied'];
                 } elseif ($role === 'External_Admin') {

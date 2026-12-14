@@ -1,11 +1,13 @@
 <?php
+require_once __DIR__ . '/colleges.php';
 $sql = "
     SELECT ai.*, a.Status AS ApplicationStatus, a.ScholarshipID, s.Name AS ScholarshipName,
-           u.FirstName, u.LastName, u.StudentID_Num, dr.DocumentName
+           u.FirstName, u.LastName, u.StudentID_Num, u.ProgramID, u.Major, p.ProgramName, dr.DocumentName
     FROM ai_document_analyses ai
     JOIN application a ON a.ApplicationID = ai.ApplicationID
     JOIN scholarship s ON s.ScholarshipID = a.ScholarshipID
     JOIN users u ON u.UserID = a.UserID
+    LEFT JOIN program p ON p.ProgramID = u.ProgramID
     JOIN submitted_document sd ON sd.SubmittedDocID = ai.SubmittedDocID
     JOIN document_requirement dr ON dr.RequirementID = sd.RequirementID
 ";
@@ -121,15 +123,20 @@ asort($doc_options, SORT_NATURAL | SORT_FLAG_CASE);
                 <?php endforeach; ?>
             </div>
             <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
-                <div class="md:col-span-6">
+                <div class="md:col-span-4">
                     <input type="search" id="aiSearchInput" oninput="applyAiFilters(true)" placeholder="Search student name, ID, scholarship, document, or AI note..." class="w-full h-11 bg-slate-50 border border-slate-200 rounded-xl px-4 text-sm font-semibold text-slate-800 outline-none focus:border-blue-500">
                 </div>
-                <div class="md:col-span-4">
+                <div class="md:col-span-3">
                     <select id="aiDocFilter" onchange="applyAiFilters(true)" class="w-full h-11 bg-slate-50 border border-slate-200 rounded-xl px-3.5 text-sm font-bold text-slate-800 outline-none focus:border-blue-500 cursor-pointer">
                         <option value="">All Documents (<?= count($doc_options) ?>)</option>
                         <?php foreach ($doc_options as $d): ?>
                             <option value="<?= htmlspecialchars($d) ?>"><?= htmlspecialchars($d) ?></option>
                         <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="md:col-span-3">
+                    <select id="aiProgramFilter" onchange="applyAiFilters(true)" aria-label="Filter by College or Program" class="w-full h-11 bg-slate-50 border border-slate-200 rounded-xl px-3.5 text-sm font-bold text-slate-800 outline-none focus:border-blue-500 cursor-pointer">
+                        <?= renderCollegeProgramOptions($pdo, '', [], 'All Colleges & Programs') ?>
                     </select>
                 </div>
                 <div class="md:col-span-2">
@@ -166,6 +173,8 @@ asort($doc_options, SORT_NATURAL | SORT_FLAG_CASE);
                                 default        => 'bg-slate-100 text-slate-600 border-slate-200',
                             };
                             $searchBlob = mb_strtolower(trim(($ai['FirstName'] ?? '') . ' ' . ($ai['LastName'] ?? '') . ' ' . ($ai['StudentID_Num'] ?? '') . ' ' . ($ai['ScholarshipName'] ?? '') . ' ' . $docName . ' ' . ($ai['Explanation'] ?? '')), 'UTF-8');
+                            $aiProgName = (string) ($ai['ProgramName'] ?: ($ai['Major'] ?? ''));
+                            $aiCollege  = collegeCodeForProgram($aiProgName);
                         ?>
                         <tr class="ai-row hover:bg-purple-50/30 transition-colors cursor-pointer"
                             onclick="openAiModal(<?= $aid ?>)"
@@ -173,6 +182,8 @@ asort($doc_options, SORT_NATURAL | SORT_FLAG_CASE);
                             data-status="<?= htmlspecialchars((string) $ai['ReviewStatus']) ?>"
                             data-open="<?= $open ? '1' : '0' ?>"
                             data-doc="<?= htmlspecialchars($docName) ?>"
+                            data-program-id="<?= (int) ($ai['ProgramID'] ?? 0) ?>"
+                            data-college="<?= htmlspecialchars($aiCollege) ?>"
                             data-search="<?= htmlspecialchars($searchBlob) ?>">
                             <td class="px-4 py-3 whitespace-nowrap">
                                 <span class="inline-block px-2.5 py-0.5 rounded-full border text-[10px] font-black uppercase tracking-wider <?= $badgeClass ?>">
@@ -315,8 +326,10 @@ function setAiTab(tab, keepPage = false) {
 function resetAiFilters() {
     const q = document.getElementById('aiSearchInput');
     const d = document.getElementById('aiDocFilter');
+    const p = document.getElementById('aiProgramFilter');
     if (q) q.value = '';
     if (d) d.value = '';
+    if (p) p.value = '';
     setAiTab('all');
 }
 function applyAiFilters(resetPage = false) {
@@ -325,12 +338,15 @@ function applyAiFilters(resetPage = false) {
     if (resetPage) aiPage = 1;
     const q = (document.getElementById('aiSearchInput')?.value || '').trim().toLowerCase();
     const doc = document.getElementById('aiDocFilter')?.value || '';
+    const prog = (document.getElementById('aiProgramFilter')?.value || '').trim();
     const perRaw = document.getElementById('aiPerPage')?.value || '10';
 
     const matched = rows.filter(r => {
         if (aiTab === 'open' && r.dataset.open !== '1') return false;
         if (aiTab !== 'all' && aiTab !== 'open' && r.dataset.status !== aiTab) return false;
         if (doc && r.dataset.doc !== doc) return false;
+        if (prog.startsWith('college:') && r.dataset.college !== prog.slice(8)) return false;
+        if (prog.startsWith('program:') && r.dataset.programId !== prog.slice(8)) return false;
         if (q && !(r.dataset.search || '').includes(q)) return false;
         return true;
     });
@@ -341,7 +357,7 @@ function applyAiFilters(resetPage = false) {
     document.getElementById('aiTableCard')?.classList.toggle('hidden', total === 0);
     document.getElementById('aiNoMatch')?.classList.toggle('hidden', total > 0);
     document.getElementById('aiPaginationWrap')?.classList.toggle('hidden', total === 0);
-    try { sessionStorage.setItem(AI_STATE_KEY, JSON.stringify({ tab: aiTab, page: aiPage, q, doc })); } catch (e) {}
+    try { sessionStorage.setItem(AI_STATE_KEY, JSON.stringify({ tab: aiTab, page: aiPage, q, doc, prog })); } catch (e) {}
     if (!total) return;
 
     const per = perRaw === 'all' ? total : (parseInt(perRaw, 10) || 10);
@@ -454,6 +470,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (s) {
         if (s.q) document.getElementById('aiSearchInput').value = s.q;
         if (s.doc) document.getElementById('aiDocFilter').value = s.doc;
+        if (s.prog && document.getElementById('aiProgramFilter')) document.getElementById('aiProgramFilter').value = s.prog;
         if (s.page) aiPage = Math.max(1, parseInt(s.page, 10) || 1);
         setAiTab(s.tab || 'all', true);
     } else {

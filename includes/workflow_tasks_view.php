@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/approval_workflow.php';
+require_once __DIR__ . '/colleges.php';
 
 // Initialize workflow progress ONLY for active applications missing progress rows (no N+1)
 if (workflowTablesReady($pdo)) {
@@ -15,13 +16,14 @@ if (workflowTablesReady($pdo)) {
     }
 }
 
-foreach (['q', 'stage', 'sch', 'per', 'page'] as $k) {
+foreach (['q', 'stage', 'sch', 'program', 'per', 'page'] as $k) {
     if (isset($_GET[$k]) && !is_string($_GET[$k])) unset($_GET[$k]);
 }
-$scopeId = (int) ($_GET['scholarship_id'] ?? 0);
-$f_q     = trim((string) ($_GET['q'] ?? ''));
-$f_stage = trim((string) ($_GET['stage'] ?? ''));
-$f_sch   = $scopeId ?: (int) ($_GET['sch'] ?? 0);
+$scopeId   = (int) ($_GET['scholarship_id'] ?? 0);
+$f_q       = trim((string) ($_GET['q'] ?? ''));
+$f_stage   = trim((string) ($_GET['stage'] ?? ''));
+$f_sch     = $scopeId ?: (int) ($_GET['sch'] ?? 0);
+$f_program = normalizeCollegeProgramFilter($pdo, (string) ($_GET['program'] ?? ''));
 $per_raw = (string) ($_GET['per'] ?? '10');
 if (!in_array($per_raw, ['5', '10', '20', 'all'], true)) $per_raw = '10';
 $page    = max(1, (int) ($_GET['page'] ?? 1));
@@ -80,6 +82,9 @@ if ($f_sch > 0 && !$scopeId) {
     $where[] = 'a.ScholarshipID = ?';
     $params[] = $f_sch;
 }
+if ($f_program !== '') {
+    appendCollegeProgramSqlFilter($pdo, $f_program, 'u.ProgramID', 'u.Major', $where, $params, false);
+}
 if ($f_q !== '') {
     $where[] = "(CONCAT(u.FirstName, ' ', u.LastName) LIKE ? OR u.StudentID_Num LIKE ? OR u.Major LIKE ? OR s.Name LIKE ? OR p.StageName LIKE ? OR CAST(a.ApplicationID AS CHAR) LIKE ?)";
     $like = '%' . $f_q . '%';
@@ -135,6 +140,7 @@ $active_filters = array_filter([
     'q'              => $f_q,
     'stage'          => $f_stage,
     'sch'            => (!$scopeId && $f_sch) ? $f_sch : '',
+    'program'        => $f_program,
 ], fn($v) => $v !== '');
 $wf_page_url = function (array $overrides) use ($active_filters, $per_raw, $page): string {
     $q = array_merge($active_filters, ['per' => $per_raw, 'page' => $page], $overrides);
@@ -190,10 +196,10 @@ $reset_href    = $scopeId ? ('?scholarship_id=' . $scopeId) : strtok($_SERVER['R
         <form method="GET" class="bg-white border border-slate-200 rounded-[1.5rem] p-4 lg:p-5 shadow-sm mb-5 grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
             <?php if ($scopeId): ?><input type="hidden" name="scholarship_id" value="<?= $scopeId ?>"><?php endif; ?>
             <input type="hidden" name="per" value="<?= htmlspecialchars($per_raw) ?>">
-            <div class="md:col-span-5">
-                <input type="search" name="q" value="<?= htmlspecialchars($f_q) ?>" placeholder="Search student name, ID, course, scholarship, or stage..." class="w-full h-11 bg-slate-50 border border-slate-200 rounded-xl px-4 text-sm font-semibold text-slate-800 outline-none focus:border-blue-500">
-            </div>
             <div class="md:col-span-3">
+                <input type="search" name="q" value="<?= htmlspecialchars($f_q) ?>" placeholder="Search student name, ID, course, or stage..." class="w-full h-11 bg-slate-50 border border-slate-200 rounded-xl px-4 text-sm font-semibold text-slate-800 outline-none focus:border-blue-500">
+            </div>
+            <div class="md:col-span-2">
                 <select name="stage" onchange="this.form.submit()" class="w-full h-11 bg-slate-50 border border-slate-200 rounded-xl px-3.5 text-sm font-bold text-slate-800 outline-none focus:border-blue-500 cursor-pointer">
                     <option value="">All Stages (<?= count($stage_options) ?>)</option>
                     <?php foreach ($stage_options as $st => $cnt): ?>
@@ -207,6 +213,11 @@ $reset_href    = $scopeId ? ('?scholarship_id=' . $scopeId) : strtok($_SERVER['R
                     <?php foreach ($scholarship_options as $sid => $sname): ?>
                         <option value="<?= (int) $sid ?>" <?= $f_sch === (int) $sid ? 'selected' : '' ?>><?= htmlspecialchars($sname) ?></option>
                     <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="md:col-span-3">
+                <select name="program" onchange="this.form.submit()" aria-label="Filter by College or Program" class="w-full h-11 bg-slate-50 border border-slate-200 rounded-xl px-3.5 text-sm font-bold text-slate-800 outline-none focus:border-blue-500 cursor-pointer">
+                    <?= renderCollegeProgramOptions($pdo, $f_program, [], 'All Colleges & Programs') ?>
                 </select>
             </div>
             <div class="md:col-span-2 flex gap-2">

@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/appeals.php';
+require_once __DIR__ . '/colleges.php';
 
 $role = $_SESSION['role'] ?? '';
 $user_id = (int) ($_SESSION['user_id'] ?? 0);
@@ -14,12 +15,13 @@ if ($role === 'Internal_Admin') {
 
 $stmt = $pdo->prepare("
     SELECT ap.*, a.Status AS ApplicationStatus, s.ScholarshipID, s.Name AS ScholarshipName,
-           u.StudentID_Num AS StudentID, u.FirstName, u.LastName,
+           u.StudentID_Num AS StudentID, u.FirstName, u.LastName, u.ProgramID, u.Major, p.ProgramName,
            reviewer.FirstName AS ReviewerFirstName, reviewer.LastName AS ReviewerLastName
     FROM application_appeals ap
     JOIN application a ON a.ApplicationID = ap.ApplicationID
     JOIN scholarship s ON s.ScholarshipID = a.ScholarshipID
     JOIN users u ON u.UserID = ap.ApplicantID
+    LEFT JOIN program p ON p.ProgramID = u.ProgramID
     LEFT JOIN users creator ON creator.UserID = s.CreatedBy
     LEFT JOIN users reviewer ON reviewer.UserID = ap.ReviewedBy
     WHERE $where
@@ -158,15 +160,20 @@ foreach ($appeals as $ap) {
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
-            <div class="md:col-span-5">
+            <div class="md:col-span-4">
                 <input type="search" id="appealSearchInput" oninput="applyAppealFilters(true)" placeholder="Search student name, ID, App #, scholarship, or reason..." class="w-full h-11 bg-slate-50 border border-slate-200 rounded-xl px-4 text-sm font-semibold text-slate-800 outline-none focus:border-blue-500 transition-all">
             </div>
-            <div class="md:col-span-4">
+            <div class="md:col-span-3">
                 <select id="appealScholarshipFilter" onchange="applyAppealFilters(true)" class="w-full h-11 bg-slate-50 border border-slate-200 rounded-xl px-3.5 text-sm font-bold text-slate-800 outline-none focus:border-blue-500 cursor-pointer">
                     <option value="">All Scholarships (<?= count($scholarship_options) ?>)</option>
                     <?php foreach ($scholarship_options as $sid => $sname): ?>
                         <option value="<?= (int) $sid ?>"><?= htmlspecialchars($sname) ?></option>
                     <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="md:col-span-2">
+                <select id="appealProgramFilter" onchange="applyAppealFilters(true)" aria-label="Filter by College or Program" class="w-full h-11 bg-slate-50 border border-slate-200 rounded-xl px-3.5 text-sm font-bold text-slate-800 outline-none focus:border-blue-500 cursor-pointer">
+                    <?= renderCollegeProgramOptions($pdo, '', [], 'All Colleges & Programs') ?>
                 </select>
             </div>
             <div class="md:col-span-2">
@@ -219,6 +226,8 @@ foreach ($appeals as $ap) {
                         $submittedTs = strtotime((string) $appeal['SubmittedAt']) ?: 0;
                         $deadlineTs  = !empty($appeal['Deadline']) ? (strtotime((string) $appeal['Deadline']) ?: 9999999999) : 9999999999;
                         $oneLineReason = preg_replace('/\s+/', ' ', trim((string) $appeal['AppealReason']));
+                        $apProgName = (string) ($appeal['ProgramName'] ?: ($appeal['Major'] ?? ''));
+                        $apCollege  = collegeCodeForProgram($apProgName);
                     ?>
                     <tr class="appeal-row hover:bg-blue-50/40 transition-colors cursor-pointer"
                         onclick="openAppealModal(<?= $aid ?>)"
@@ -226,6 +235,8 @@ foreach ($appeals as $ap) {
                         data-status="<?= htmlspecialchars($appeal['Status']) ?>"
                         data-open="<?= $final ? '0' : '1' ?>"
                         data-scholarship-id="<?= (int) $appeal['ScholarshipID'] ?>"
+                        data-program-id="<?= (int) ($appeal['ProgramID'] ?? 0) ?>"
+                        data-college="<?= htmlspecialchars($apCollege) ?>"
                         data-search="<?= htmlspecialchars($searchBlob) ?>"
                         data-priority="<?= $priorityRank ?>"
                         data-submitted="<?= $submittedTs ?>"
@@ -393,6 +404,7 @@ function saveAppealsState() {
             page: appealCurrentPage,
             q: document.getElementById('appealSearchInput')?.value || '',
             sch: document.getElementById('appealScholarshipFilter')?.value || '',
+            prog: document.getElementById('appealProgramFilter')?.value || '',
             sort: document.getElementById('appealSortOrder')?.value || 'priority',
         }));
     } catch (e) {}
@@ -426,9 +438,11 @@ function setAppealStatusTab(tab, keepPage = false) {
 function resetAppealFilters() {
     const q = document.getElementById('appealSearchInput');
     const sch = document.getElementById('appealScholarshipFilter');
+    const prog = document.getElementById('appealProgramFilter');
     const sort = document.getElementById('appealSortOrder');
     if (q) q.value = '';
     if (sch) sch.value = '';
+    if (prog) prog.value = '';
     if (sort) sort.value = 'priority';
     setAppealStatusTab('all');
 }
@@ -443,6 +457,7 @@ function applyAppealFilters(resetPage = false) {
 
     const query = (document.getElementById('appealSearchInput')?.value || '').trim().toLowerCase();
     const schId = document.getElementById('appealScholarshipFilter')?.value || '';
+    const progVal = (document.getElementById('appealProgramFilter')?.value || '').trim();
     const sortBy = document.getElementById('appealSortOrder')?.value || 'priority';
     const perRaw = document.getElementById('appealsPerPage')?.value || '10';
 
@@ -460,6 +475,8 @@ function applyAppealFilters(resetPage = false) {
         if (activeAppealTab === 'open' && row.dataset.open !== '1') return false;
         if (activeAppealTab !== 'all' && activeAppealTab !== 'open' && st !== activeAppealTab) return false;
         if (schId && row.dataset.scholarshipId !== schId) return false;
+        if (progVal.startsWith('college:') && row.dataset.college !== progVal.slice(8)) return false;
+        if (progVal.startsWith('program:') && row.dataset.programId !== progVal.slice(8)) return false;
         if (query && !(row.dataset.search || '').includes(query)) return false;
         return true;
     });
@@ -635,9 +652,11 @@ document.addEventListener('DOMContentLoaded', () => {
     if (saved) {
         const q = document.getElementById('appealSearchInput');
         const sch = document.getElementById('appealScholarshipFilter');
+        const prog = document.getElementById('appealProgramFilter');
         const sort = document.getElementById('appealSortOrder');
         if (q && typeof saved.q === 'string') q.value = saved.q;
         if (sch && typeof saved.sch === 'string') sch.value = saved.sch;
+        if (prog && typeof saved.prog === 'string') prog.value = saved.prog;
         if (sort && typeof saved.sort === 'string') sort.value = saved.sort;
         if (saved.page) appealCurrentPage = Math.max(1, parseInt(saved.page, 10) || 1);
         setAppealStatusTab(saved.tab || 'all', true);

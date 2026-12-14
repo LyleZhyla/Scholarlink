@@ -11,6 +11,7 @@ if (!isset($_SESSION['logged_in']) || $_SESSION['role'] !== 'Super_Admin') {
 
 include '../includes/db_connect.php';
 require_once '../includes/profile_fields.php';
+require_once '../includes/colleges.php';
 
 $tabs = ['Pending' => 'Waiting', 'Approved' => 'Approved', 'Rejected' => 'Rejected'];
 $tab = isset($tabs[$_GET['status'] ?? '']) ? $_GET['status'] : 'Pending';
@@ -18,7 +19,7 @@ $is_pending = $tab === 'Pending';
 
 $counts = $pdo->query("SELECT Status, COUNT(*) FROM profile_change_requests GROUP BY Status")->fetchAll(PDO::FETCH_KEY_PAIR);
 $st = $pdo->prepare("
-    SELECT r.*, u.FirstName, u.LastName, u.StudentID_Num, u.YearLevel, p.ProgramName,
+    SELECT r.*, u.FirstName, u.LastName, u.StudentID_Num, u.YearLevel, u.ProgramID, u.Major, p.ProgramName,
            CONCAT(a.FirstName, ' ', a.LastName) AS ReviewerName
     FROM profile_change_requests r
     JOIN users u ON u.UserID = r.UserID
@@ -85,6 +86,9 @@ $cell = 'px-4 py-3 align-middle';
                 <option value="">Any section</option>
                 <?php foreach ($section_names as $s): ?><option value="<?= htmlspecialchars($s) ?>"><?= htmlspecialchars($s) ?></option><?php endforeach; ?>
             </select>
+            <select id="reqProgram" class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-bold text-slate-700 outline-none cursor-pointer" aria-label="College or Program">
+                <?= renderCollegeProgramOptions($pdo, '', [], 'All Colleges & Programs') ?>
+            </select>
             <select id="reqPerPage" class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-bold text-slate-700 outline-none cursor-pointer" aria-label="Rows per page">
                 <option value="5">5 per page</option><option value="10" selected>10 per page</option><option value="20">20 per page</option><option value="all">Show all</option>
             </select>
@@ -120,8 +124,10 @@ $cell = 'px-4 py-3 align-middle';
                         $name = $r['FirstName'] . ' ' . $r['LastName'];
                         $search = strtolower($name . ' ' . $r['StudentID_Num']);
                         $id = (int) $r['RequestID'];
+                        $reqProgName = (string) ($r['ProgramName'] ?: ($r['Major'] ?? ''));
+                        $reqCollege  = collegeCodeForProgram($reqProgName);
                     ?>
-                        <tr class="req-row border-t border-slate-100 hover:bg-slate-50/70" data-id="<?= $id ?>" data-search="<?= htmlspecialchars($search) ?>" data-sections="<?= htmlspecialchars(implode('|', array_keys($r['sections']))) ?>">
+                        <tr class="req-row border-t border-slate-100 hover:bg-slate-50/70" data-id="<?= $id ?>" data-search="<?= htmlspecialchars($search) ?>" data-sections="<?= htmlspecialchars(implode('|', array_keys($r['sections']))) ?>" data-program-id="<?= (int) ($r['ProgramID'] ?? 0) ?>" data-college="<?= htmlspecialchars($reqCollege) ?>">
                             <?php if ($is_pending): ?><td class="pl-4 py-3"><input type="checkbox" class="req-check w-4 h-4 accent-blue-600 cursor-pointer" value="<?= $id ?>" aria-label="Select <?= htmlspecialchars($name) ?>"></td><?php endif; ?>
                             <td class="<?= $cell ?>">
                                 <p class="font-black text-slate-900"><?= htmlspecialchars($name) ?></p>
@@ -222,7 +228,14 @@ $cell = 'px-4 py-3 align-middle';
     function applyFilters() {
         const q = $('reqSearch').value.trim().toLowerCase();
         const section = $('reqSection').value;
-        matches = rows.filter(r => (!q || r.dataset.search.includes(q)) && (!section || r.dataset.sections.split('|').includes(section)));
+        const prog = ($('reqProgram')?.value || '').trim();
+        matches = rows.filter(r => {
+            if (q && !r.dataset.search.includes(q)) return false;
+            if (section && !r.dataset.sections.split('|').includes(section)) return false;
+            if (prog.startsWith('college:') && r.dataset.college !== prog.slice(8)) return false;
+            if (prog.startsWith('program:') && r.dataset.programId !== prog.slice(8)) return false;
+            return true;
+        });
         page = 1;
         render();
     }
@@ -298,6 +311,7 @@ $cell = 'px-4 py-3 align-middle';
 
     $('reqSearch').addEventListener('input', applyFilters);
     $('reqSection').addEventListener('input', applyFilters);
+    $('reqProgram')?.addEventListener('change', applyFilters);
     $('reqPerPage').addEventListener('input', () => { page = 1; render(); });
     applyFilters();
 </script>
