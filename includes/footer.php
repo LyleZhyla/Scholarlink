@@ -49,7 +49,7 @@ if ($flash): ?>
     <?php foreach ($flash as $kind => $text): ?>
         <div class="flash-item flex items-start gap-3 p-4 rounded-2xl border shadow-xl text-sm font-bold transition-opacity duration-500 <?= $kind === 'success' ? 'bg-green-50 border-green-200 text-green-800' : 'bg-red-50 border-red-200 text-red-700' ?>">
             <span class="shrink-0"><?= $kind === 'success' ? '✅' : '⚠️' ?></span>
-            <span class="flex-1 leading-relaxed"><?= str_replace(['&lt;b&gt;', '&lt;/b&gt;', '&lt;br&gt;'], ['<b>', '</b>', '<br>'], htmlspecialchars((string) $text, ENT_QUOTES, 'UTF-8', false)) ?></span>
+            <span class="flex-1 leading-relaxed"><?= flashHtml($text) ?></span>
             <button type="button" onclick="this.parentElement.remove()" class="shrink-0 opacity-60 hover:opacity-100" aria-label="Dismiss">&times;</button>
         </div>
     <?php endforeach; ?>
@@ -63,9 +63,7 @@ if ($flash): ?>
 <?php include __DIR__ . '/chatbot.php'; ?>
 <?php include __DIR__ . '/session_timer.php'; ?>
 
-<!-- Pinned: "@latest" let a new release change every admin table without warning -->
-<link href="../assets/lib/simple-datatables/style.css" rel="stylesheet" type="text/css">
-<script src="../assets/lib/simple-datatables/simple-datatables.js" type="text/javascript"></script>
+<!-- Lazy-load simple-datatables (105 KB) ONLY on pages that actually render an auto-DataTable -->
 <style>
     .dataTable-wrapper { font-family: 'Inter', sans-serif; }
     .dataTable-input { border-radius: 0.75rem; border: 1px solid #e2e8f0; padding: 0.5rem 1rem; font-size: 0.875rem; outline: none; }
@@ -91,17 +89,24 @@ if ($flash): ?>
 </style>
 
 <script>
-    // ✨ THE CORRECT ADMIN TABLE SCRIPT
     document.addEventListener('DOMContentLoaded', function() {
-        const tables = document.querySelectorAll('table');
-        
-        tables.forEach(table => {
-            if(!table.classList.contains('no-datatable')) {
+        const autoTables = Array.from(document.querySelectorAll('table:not(.no-datatable)'));
+        if (!autoTables.length) return;
+
+        const css = document.createElement('link');
+        css.rel = 'stylesheet';
+        css.href = '../assets/lib/simple-datatables/style.css';
+        document.head.appendChild(css);
+
+        const script = document.createElement('script');
+        script.src = '../assets/lib/simple-datatables/simple-datatables.js';
+        script.onload = function () {
+            autoTables.forEach(table => {
                 new simpleDatatables.DataTable(table, {
-                    perPage: 5, 
+                    perPage: 5,
                     perPageSelect: [5, 10, 20, ['All', -1]],
                     searchable: true,
-                    truncatePager: true, // ✨ ITO ANG MAGTATAGO SA MAHABANG NUMBERS SA ADMIN TABLES
+                    truncatePager: true,
                     labels: {
                         placeholder: "Search records...",
                         perPage: "entries per page",
@@ -109,24 +114,28 @@ if ($flash): ?>
                         info: "Showing {start} to {end} of {rows}",
                     }
                 });
-            }
-        });
+            });
+        };
+        document.head.appendChild(script);
     });
 </script>
 
-<!-- ✨ SCHOLARLINK SMART AUTO-BACKUP TRIGGER -->
+<?php if (($_SESSION['role'] ?? '') === 'Super_Admin'): ?>
+<!-- ✨ SCHOLARLINK SMART AUTO-BACKUP TRIGGER (Super Admin only, POST + CSRF, throttled once per 30 min) -->
 <script>
-    // Mag-aantay ng 5 seconds para makapag-load muna ang buong page nang mabilis
-    // bago niya tawagin ang backup script sa background.
-    setTimeout(() => {
-        // TAWAGIN ANG BACKUP SCRIPT NANG TAHIMIK (ASYNCHRONOUS)
-        // Note: Make sure the path '/scholarlink/' matches your actual local folder name.
-        fetch('/scholarlink/actions/auto_backup.php')
-            .catch(error => { 
-                // Ignore errors visually so the user never gets interrupted
-                console.log("Background service check complete."); 
-            });
-    }, 5000); 
+    (function () {
+        const key = 'scholarlink_auto_backup_ping';
+        const now = Date.now();
+        try {
+            const last = parseInt(sessionStorage.getItem(key) || '0', 10);
+            if (last && (now - last) < 30 * 60 * 1000) return;
+            sessionStorage.setItem(key, String(now));
+        } catch (e) {}
+        setTimeout(() => {
+            fetch('../actions/auto_backup.php', { method: 'POST' }).catch(() => {});
+        }, 5000);
+    })();
 </script>
+<?php endif; ?>
 </body>
 </html>

@@ -62,7 +62,14 @@ if ($active_tab === 'pending') {
 }
 
 $query = "
-    SELECT a.*, u.*, s.Name AS ScholarshipName, s.MinimumGWA $extra_cols
+    SELECT a.ApplicationID, a.UserID, a.ScholarshipID, a.Status, a.DateSubmitted, a.ConfigurationVersionID,
+           u.FirstName, u.LastName, u.StudentID_Num, u.Major, u.GPA, u.Email, u.ContactNumber,
+           u.Gender, u.DateOfBirth, u.LRN, u.PhilSysID, u.FourPsID,
+           u.StreetBarangay, u.CityMunicipality, u.Province, u.ZipCode,
+           u.FatherFirstName, u.FatherMiddleName, u.FatherLastName,
+           u.MotherFirstName, u.MotherMiddleName, u.MotherLastName,
+           u.DisabilityType, u.IndigenousGroup, u.IsSoloParentChild, u.IsFirstGenStudent,
+           s.Name AS ScholarshipName, s.MinimumGWA $extra_cols
     FROM application a
     JOIN users u ON a.UserID = u.UserID
     JOIN scholarship s ON a.ScholarshipID = s.ScholarshipID
@@ -91,28 +98,68 @@ $stmt = $pdo->prepare($query);
 $stmt->execute($params);
 $applications = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-// Batch-load custom answers + versioned criteria/rubrics in O(1) queries (no N+1 per row)
-if ($has_scoring && $applications) {
-    $appIds = array_map('intval', array_column($applications, 'ApplicationID'));
+// Batch-load custom answers + versioned rubrics in O(1) queries and deduplicate rubrics for compact JS payload
+$rubricsCatalog = [];
+$jsApplications = [];
+if ($applications) {
     $answersByApp = [];
-    $ansStmt = $pdo->query("
-        SELECT aca.ApplicationID, scf.FieldName, scf.FieldType, COALESCE(aca.AnswerText, '') AS AnswerText
-        FROM application_custom_answers aca
-        JOIN scholarship_custom_fields scf ON aca.FieldID = scf.FieldID
-        WHERE aca.ApplicationID IN (" . implode(',', $appIds) . ")
-    ");
-    foreach ($ansStmt->fetchAll(PDO::FETCH_ASSOC) as $ans) {
-        $answersByApp[(int) $ans['ApplicationID']][] = $ans['FieldName'] . '~^~' . $ans['FieldType'] . '~^~' . $ans['AnswerText'];
+    $batched = ['rubrics' => []];
+    if ($has_scoring) {
+        $appIds = array_map('intval', array_column($applications, 'ApplicationID'));
+        $ansStmt = $pdo->query("
+            SELECT aca.ApplicationID, scf.FieldName, scf.FieldType, COALESCE(aca.AnswerText, '') AS AnswerText
+            FROM application_custom_answers aca
+            JOIN scholarship_custom_fields scf ON aca.FieldID = scf.FieldID
+            WHERE aca.ApplicationID IN (" . implode(',', $appIds) . ")
+        ");
+        foreach ($ansStmt->fetchAll(PDO::FETCH_ASSOC) as $ans) {
+            $answersByApp[(int) $ans['ApplicationID']][] = $ans['FieldName'] . '~^~' . $ans['FieldType'] . '~^~' . $ans['AnswerText'];
+        }
+        $batched = batchApplicationCriteriaAndRubrics($pdo, $applications);
     }
 
-    $batched = batchApplicationCriteriaAndRubrics($pdo, $applications);
-    foreach ($applications as &$appRow) {
+    foreach ($applications as $appRow) {
         $aid = (int) $appRow['ApplicationID'];
-        $appRow['CustomAnswers'] = isset($answersByApp[$aid]) ? implode('|~|', $answersByApp[$aid]) : null;
-        $appRow['CriteriaList']  = implode('||', $batched['criteria'][$aid] ?? []);
-        $appRow['Rubric']        = $batched['rubrics'][$aid] ?? [];
+        $entry = [
+            'ApplicationID'     => $aid,
+            'UserID'            => (int) $appRow['UserID'],
+            'FirstName'         => $appRow['FirstName'],
+            'LastName'          => $appRow['LastName'],
+            'StudentID_Num'     => $appRow['StudentID_Num'],
+            'Major'             => $appRow['Major'],
+            'GPA'               => $appRow['GPA'],
+            'Email'             => $appRow['Email'],
+            'ContactNumber'     => $appRow['ContactNumber'],
+            'Gender'            => $appRow['Gender'],
+            'DateOfBirth'       => $appRow['DateOfBirth'],
+            'LRN'               => $appRow['LRN'],
+            'PhilSysID'         => $appRow['PhilSysID'],
+            'FourPsID'          => $appRow['FourPsID'],
+            'StreetBarangay'    => $appRow['StreetBarangay'],
+            'CityMunicipality'  => $appRow['CityMunicipality'],
+            'Province'          => $appRow['Province'],
+            'ZipCode'           => $appRow['ZipCode'],
+            'FatherFirstName'   => $appRow['FatherFirstName'],
+            'FatherMiddleName'  => $appRow['FatherMiddleName'],
+            'FatherLastName'    => $appRow['FatherLastName'],
+            'MotherFirstName'   => $appRow['MotherFirstName'],
+            'MotherMiddleName'  => $appRow['MotherMiddleName'],
+            'MotherLastName'    => $appRow['MotherLastName'],
+            'DisabilityType'    => $appRow['DisabilityType'],
+            'IndigenousGroup'   => $appRow['IndigenousGroup'],
+            'IsSoloParentChild' => $appRow['IsSoloParentChild'],
+            'IsFirstGenStudent' => $appRow['IsFirstGenStudent'],
+        ];
+        if ($has_scoring) {
+            $entry['CustomAnswers'] = isset($answersByApp[$aid]) ? implode('|~|', $answersByApp[$aid]) : null;
+            $rKey = (int) $appRow['ScholarshipID'] . ':' . (int) ($appRow['ConfigurationVersionID'] ?? 0);
+            if (!isset($rubricsCatalog[$rKey])) {
+                $rubricsCatalog[$rKey] = $batched['rubrics'][$aid] ?? [];
+            }
+            $entry['RubricKey'] = $rKey;
+        }
+        $jsApplications[] = $entry;
     }
-    unset($appRow);
 }
 ?>
 
@@ -651,7 +698,8 @@ if ($has_scoring && $applications) {
 </div>
 
 <script>
-    let scholarsData = <?= json_encode($applications, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) ?>;
+    let scholarsData = <?= json_encode($jsApplications, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) ?>;
+    const rubricsCatalog = <?= json_encode($rubricsCatalog, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) ?>;
     const activeTabParam = <?= json_encode($active_tab) ?>;
 
     const masterCards = Array.from(document.querySelectorAll('.app-card'));
@@ -809,7 +857,7 @@ if ($has_scoring && $applications) {
 
         const criteriaContainer = document.getElementById('dynamicCriteriaContainer');
         criteriaContainer.innerHTML = '';
-        const rubric = app.Rubric || {};
+        const rubric = (app.RubricKey && rubricsCatalog[app.RubricKey]) ? rubricsCatalog[app.RubricKey] : {};
         const criteria = rubric.criteria || [];
         document.getElementById('rubricPolicy').innerHTML = `<b>Passing score:</b> ${rubric.PassingScore || 75}/100 &nbsp; <b>Tie breaker:</b> ${rubric.TieBreakingRules || 'Highest score, GWA, then submission time.'}`;
         document.getElementById('evaluatorComments').required = !!parseInt(rubric.GeneralCommentsRequired || 0);

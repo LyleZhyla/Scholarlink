@@ -32,6 +32,28 @@
 # No folder listings (uploads/ used to list every student's documents)
 Options -Indexes
 
+# Gzip compression for HTML, CSS, JS, JSON, SVG, and fonts (~75-85% smaller network transfer)
+<IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE text/html text/plain text/css text/javascript application/javascript application/x-javascript application/json application/xml image/svg+xml font/ttf font/otf font/woff font/woff2
+</IfModule>
+
+# Browser caching for static public assets (CSS/JS are versioned via ?v=filemtime; PHP stays uncached)
+<IfModule mod_expires.c>
+    ExpiresActive On
+    ExpiresByType text/css "access plus 1 month"
+    ExpiresByType text/javascript "access plus 1 month"
+    ExpiresByType application/javascript "access plus 1 month"
+    ExpiresByType application/x-javascript "access plus 1 month"
+    ExpiresByType image/png "access plus 6 months"
+    ExpiresByType image/jpeg "access plus 6 months"
+    ExpiresByType image/webp "access plus 6 months"
+    ExpiresByType image/svg+xml "access plus 6 months"
+    ExpiresByType image/x-icon "access plus 6 months"
+    ExpiresByType font/woff2 "access plus 1 year"
+    ExpiresByType font/woff "access plus 1 year"
+    ExpiresByType font/ttf "access plus 1 year"
+</IfModule>
+
 # Secrets, database dumps and tooling files are never served:
 # .env (API keys), *.sql (backups with password hashes), logs, Composer files, spreadsheets, installers
 <FilesMatch "^\.|\.(sql|slbk|env|log|bak|ini|lock|key|pem|sh|bat|cmd|md|xlsm|exe)$|^composer\.(json|lock)$">
