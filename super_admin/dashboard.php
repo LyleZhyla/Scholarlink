@@ -18,6 +18,7 @@ if (!isset($_SESSION['logged_in']) || $_SESSION['role'] !== 'Super_Admin') {
 
 include '../includes/db_connect.php';
 require_once '../includes/audit_gate.php';
+require_once '../includes/colleges.php';
 $logs_unlocked = isAuditUnlocked();
 include '../includes/header.php';
 include '../includes/super_sidebar.php';
@@ -31,6 +32,7 @@ $recentLogs = [];
 $execCharts = [
     'funnel' => ['labels' => [], 'counts' => [], 'colors' => []],
     'capacity' => ['labels' => [], 'filled' => [], 'remaining' => []],
+    'colleges' => ['codes' => [], 'labels' => [], 'scholars' => [], 'applicants' => []],
 ];
 
 try {
@@ -93,6 +95,33 @@ try {
         $execCharts['capacity']['labels'][] = $shortName;
         $execCharts['capacity']['filled'][] = $filled;
         $execCharts['capacity']['remaining'][] = $rem;
+    }
+
+    // 1C. Scholars & Applicants by TAU College
+    $collegeBuckets = [];
+    foreach (array_keys(TAU_COLLEGES) as $code) {
+        $collegeBuckets[$code] = ['scholars' => 0, 'applicants' => 0];
+    }
+    $colRows = $pdo->query("
+        SELECT COALESCE(p.ProgramName, u.Major) AS ProgName,
+               COUNT(a.ApplicationID) AS total_apps,
+               SUM(CASE WHEN a.Status = 'Approved' THEN 1 ELSE 0 END) AS approved_cnt
+        FROM application a
+        JOIN users u ON u.UserID = a.UserID
+        LEFT JOIN program p ON p.ProgramID = u.ProgramID
+        GROUP BY ProgName
+    ")->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($colRows as $cr) {
+        $cCode = collegeCodeForProgram((string) ($cr['ProgName'] ?? ''));
+        if (!isset($collegeBuckets[$cCode])) continue;
+        $collegeBuckets[$cCode]['applicants'] += (int) $cr['total_apps'];
+        $collegeBuckets[$cCode]['scholars']   += (int) $cr['approved_cnt'];
+    }
+    foreach ($collegeBuckets as $code => $counts) {
+        $execCharts['colleges']['codes'][] = $code;
+        $execCharts['colleges']['labels'][] = $code;
+        $execCharts['colleges']['scholars'][] = $counts['scholars'];
+        $execCharts['colleges']['applicants'][] = $counts['applicants'];
     }
 
     // 2. Fetch the Recent Audit Logs only when unlocked (Increased LIMIT for Pagination to work well)
@@ -225,6 +254,26 @@ try {
                 <canvas id="superCapacityChart"></canvas>
             </div>
         </div>
+
+        <div class="xl:col-span-12 bg-white p-6 lg:p-8 rounded-[2rem] border border-slate-200 shadow-sm flex flex-col">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-5">
+                <div>
+                    <h3 class="text-base font-black text-slate-900 uppercase tracking-tight">Scholars &amp; Applications by TAU College</h3>
+                    <p class="text-xs text-slate-500 font-semibold mt-0.5">Click any college bar or pill to drill straight into filtered applications</p>
+                </div>
+                <div class="flex flex-wrap gap-1.5">
+                    <?php foreach (TAU_COLLEGES as $cCode => $cFull): ?>
+                        <a href="manage_applications.php?program=<?= urlencode('college:' . $cCode) ?>" title="<?= htmlspecialchars($cFull) ?>"
+                           class="px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-blue-600 hover:text-white border border-slate-200 text-[11px] font-black text-slate-700 uppercase tracking-wider transition-all">
+                            <?= htmlspecialchars($cCode) ?>
+                        </a>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+            <div class="relative h-64">
+                <canvas id="superCollegeChart"></canvas>
+            </div>
+        </div>
     </div>
 
     <div class="bg-white rounded-[2rem] border border-slate-200 shadow-sm overflow-hidden mb-10" id="dashboardTableArea">
@@ -341,6 +390,7 @@ try {
     const EXEC_CHARTS = <?= json_encode($execCharts) ?>;
     let superFunnelChartInst = null;
     let superCapacityChartInst = null;
+    let superCollegeChartInst = null;
 
     function renderExecutiveCharts() {
         if (typeof Chart === 'undefined') return;
@@ -397,6 +447,44 @@ try {
                     scales: {
                         x: { stacked: true, beginAtZero: true, ticks: { color: txtColor, precision: 0 }, grid: { color: gridColor } },
                         y: { stacked: true, ticks: { color: txtColor, font: { weight: 'bold', size: 11 } }, grid: { display: false } }
+                    },
+                    plugins: {
+                        legend: {
+                            position: 'top',
+                            align: 'end',
+                            labels: { color: txtColor, boxWidth: 12, font: { weight: 'bold', size: 11 } }
+                        }
+                    }
+                }
+            });
+        }
+
+        const colCanvas = document.getElementById('superCollegeChart');
+        if (colCanvas && EXEC_CHARTS.colleges) {
+            if (superCollegeChartInst) superCollegeChartInst.destroy();
+            superCollegeChartInst = new Chart(colCanvas, {
+                type: 'bar',
+                data: {
+                    labels: EXEC_CHARTS.colleges.labels,
+                    datasets: [
+                        { label: 'Total Applications', data: EXEC_CHARTS.colleges.applicants, backgroundColor: '#2563eb', borderRadius: 6, maxBarThickness: 36 },
+                        { label: 'Approved Scholars', data: EXEC_CHARTS.colleges.scholars, backgroundColor: '#10b981', borderRadius: 6, maxBarThickness: 36 }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    onClick: (_evt, elements) => {
+                        if (!elements.length) return;
+                        const code = EXEC_CHARTS.colleges.codes[elements[0].index];
+                        if (code) window.location.href = 'manage_applications.php?program=' + encodeURIComponent('college:' + code);
+                    },
+                    onHover: (evt, elements) => {
+                        if (evt?.native?.target) evt.native.target.style.cursor = elements.length ? 'pointer' : 'default';
+                    },
+                    scales: {
+                        x: { ticks: { color: txtColor, font: { weight: 'bold', size: 12 } }, grid: { display: false } },
+                        y: { beginAtZero: true, ticks: { color: txtColor, precision: 0 }, grid: { color: gridColor } }
                     },
                     plugins: {
                         legend: {

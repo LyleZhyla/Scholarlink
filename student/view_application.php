@@ -38,9 +38,11 @@ $docs_stmt = $pdo->prepare("SELECT d.*, dr.DocumentName FROM submitted_document 
 $docs_stmt->execute(['appid' => $app_id]);
 $documents = $docs_stmt->fetchAll();
 
-// Fetch status history timeline & waitlist rank (if waitlisted)
+// Fetch status history timeline, waitlist rank, and benefit releases for visual stepper
 $timeline = [];
 $waitlist_info = null;
+$benefit_released_total = 0.0;
+$benefit_release_count = 0;
 try {
     $ver_stmt = $pdo->prepare("SELECT EventType, Status, Notes, CreatedAt FROM application_versions WHERE ApplicationID = ? ORDER BY CreatedAt ASC, VersionID ASC");
     $ver_stmt->execute([$app_id]);
@@ -49,9 +51,70 @@ try {
     $wl_stmt = $pdo->prepare("SELECT RankPosition, Status, RankingScore FROM application_waitlist WHERE ApplicationID = ? LIMIT 1");
     $wl_stmt->execute([$app_id]);
     $waitlist_info = $wl_stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+
+    $br_stmt = $pdo->prepare("
+        SELECT COUNT(*) AS cnt, COALESCE(SUM(br.Amount), 0) AS total
+        FROM benefit_releases br
+        JOIN scholar_benefit_accounts ba ON ba.BenefitAccountID = br.BenefitAccountID
+        WHERE ba.ApplicationID = ? AND br.Status IN ('Released', 'Claimed')
+    ");
+    $br_stmt->execute([$app_id]);
+    if ($br = $br_stmt->fetch(PDO::FETCH_ASSOC)) {
+        $benefit_release_count = (int) $br['cnt'];
+        $benefit_released_total = (float) $br['total'];
+    }
 } catch (Throwable $e) {
     error_log('View application timeline error: ' . $e->getMessage());
 }
+
+// Compute 6-step visual journey state
+$docs_total = count($documents);
+$docs_verified = count(array_filter($documents, fn($d) => ($d['VerificationStatus'] ?? '') === 'Verified'));
+$docs_rejected = count(array_filter($documents, fn($d) => ($d['VerificationStatus'] ?? '') === 'Rejected'));
+$st = (string) ($application['Status'] ?? '');
+$is_rejected = in_array($st, ['Rejected', 'Disqualified'], true);
+$is_approved = ($st === 'Approved');
+$stage_rank = match($st) {
+    'Draft', 'Pending', 'Submitted' => 1,
+    'For Resubmission' => 2,
+    'Under Review', 'Under_Review' => 3,
+    'Shortlisted', 'Scored', 'Waitlisted', 'Waitlist Offered' => 4,
+    'Approved' => $benefit_release_count > 0 ? 6 : 5,
+    'Rejected', 'Disqualified', 'Withdrawn', 'Slot Vacated' => 5,
+    default => 1,
+};
+$journey_steps = [
+    [
+        'num' => 1, 'label' => 'Submitted',
+        'sub' => !empty($application['DateSubmitted']) ? date('M j, Y', strtotime($application['DateSubmitted'])) : 'Draft',
+        'state' => $st === 'Draft' ? 'current' : 'done',
+    ],
+    [
+        'num' => 2, 'label' => 'Document Check',
+        'sub' => $docs_rejected > 0 ? ($docs_rejected . ' rejected') : ($docs_total > 0 ? "$docs_verified/$docs_total verified" : 'No uploads'),
+        'state' => $docs_rejected > 0 || $st === 'For Resubmission' ? 'warn' : (($docs_total > 0 && $docs_verified >= $docs_total) || $stage_rank >= 3 ? 'done' : ($stage_rank === 2 ? 'current' : 'upcoming')),
+    ],
+    [
+        'num' => 3, 'label' => 'Evaluation',
+        'sub' => !empty($application['TotalScore']) && (float) $application['TotalScore'] > 0 ? ('Score: ' . number_format((float) $application['TotalScore'], 1)) : ($stage_rank >= 3 ? 'In progress' : 'Waiting'),
+        'state' => $stage_rank > 3 ? 'done' : ($stage_rank === 3 ? 'current' : 'upcoming'),
+    ],
+    [
+        'num' => 4, 'label' => in_array($st, ['Waitlisted', 'Waitlist Offered'], true) ? 'Waitlisted' : 'Shortlisted',
+        'sub' => ($waitlist_info && in_array($st, ['Waitlisted', 'Waitlist Offered'], true)) ? ('Rank #' . (int) $waitlist_info['RankPosition']) : ($stage_rank >= 4 && !$is_rejected ? 'Qualified' : 'Pending'),
+        'state' => $stage_rank > 4 ? ($is_rejected ? 'done' : 'done') : ($stage_rank === 4 ? 'current' : 'upcoming'),
+    ],
+    [
+        'num' => 5, 'label' => $is_rejected ? $st : 'Decision',
+        'sub' => $is_approved ? 'Approved 🎉' : ($is_rejected ? 'Not selected' : 'Awaiting'),
+        'state' => $is_approved ? 'done' : ($is_rejected ? 'fail' : 'upcoming'),
+    ],
+    [
+        'num' => 6, 'label' => 'Benefit Release',
+        'sub' => $benefit_release_count > 0 ? ('₱' . number_format($benefit_released_total, 2)) : ($is_approved ? 'Scheduled' : '—'),
+        'state' => $benefit_release_count > 0 ? 'done' : ($is_approved ? 'current' : 'upcoming'),
+    ],
+];
 
 // PROGRESS HELPERS (covers all lifecycle statuses)
 function getProgressWidth($status) {
@@ -116,19 +179,34 @@ $next_step = getNextStepBanner($application, $waitlist_info);
         </div>
 
         <div class="border-t border-slate-100 pt-6 w-full">
-            <div class="flex justify-between text-[9px] lg:text-[10px] font-black uppercase tracking-widest mb-2">
-                <span class="text-blue-600">Submitted</span>
-                <span class="<?= in_array($application['Status'], ['Under Review', 'For Resubmission', 'Shortlisted', 'Scored', 'Waitlisted', 'Waitlist Offered', 'Approved', 'Rejected', 'Disqualified']) ? 'text-amber-600' : 'text-slate-300' ?>">Review</span>
-                <span class="<?= in_array($application['Status'], ['Shortlisted', 'Scored', 'Waitlisted', 'Waitlist Offered', 'Approved', 'Rejected', 'Disqualified']) ? 'text-purple-600' : 'text-slate-300' ?>"><?= in_array($application['Status'], ['Waitlisted', 'Waitlist Offered']) ? 'Waitlisted' : 'Shortlisted' ?></span>
-                <?php if(in_array($application['Status'], ['Rejected', 'Disqualified'])): ?>
-                    <span class="text-red-600"><?= htmlspecialchars($application['Status']) ?></span>
-                <?php elseif($application['Status'] === 'Withdrawn'): ?>
-                    <span class="text-slate-500">Withdrawn</span>
-                <?php else: ?>
-                    <span class="<?= $application['Status'] === 'Approved' ? 'text-green-600' : 'text-slate-300' ?>">Approved</span>
+            <div class="flex items-center justify-between mb-4">
+                <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Application Journey</p>
+                <?php if ($is_rejected && !empty($application['AppealDeadline']) && strtotime($application['AppealDeadline']) >= time()):
+                    $appealDays = max(0, (int) ceil((strtotime($application['AppealDeadline']) - time()) / 86400));
+                ?>
+                    <span class="px-2.5 py-1 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-[10px] font-black uppercase tracking-wider">⏰ Appeal window: <?= $appealDays ?> day<?= $appealDays === 1 ? '' : 's' ?> left</span>
+                <?php elseif ($docs_rejected > 0): ?>
+                    <span class="px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-700 text-[10px] font-black uppercase tracking-wider">⚠️ <?= $docs_rejected ?> document<?= $docs_rejected === 1 ? '' : 's' ?> need re-upload</span>
                 <?php endif; ?>
             </div>
-            <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden flex">
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mb-4">
+                <?php foreach ($journey_steps as $js):
+                    [$dotCls, $cardCls, $iconTxt] = match($js['state']) {
+                        'done'    => ['bg-emerald-600 text-white', 'border-emerald-200 bg-emerald-50/60', '✓'],
+                        'current' => ['bg-blue-600 text-white ring-4 ring-blue-100', 'border-blue-300 bg-blue-50/70', (string) $js['num']],
+                        'warn'    => ['bg-amber-500 text-white ring-4 ring-amber-100', 'border-amber-300 bg-amber-50', '!'],
+                        'fail'    => ['bg-rose-600 text-white', 'border-rose-300 bg-rose-50', '✕'],
+                        default   => ['bg-slate-200 text-slate-500', 'border-slate-200 bg-slate-50/40 opacity-75', (string) $js['num']],
+                    };
+                ?>
+                    <div class="rounded-2xl border p-3 flex flex-col items-center text-center <?= $cardCls ?>">
+                        <span class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-black mb-2 <?= $dotCls ?>"><?= $iconTxt ?></span>
+                        <span class="text-[11px] font-black text-slate-900 leading-tight"><?= htmlspecialchars($js['label']) ?></span>
+                        <span class="text-[10px] font-bold text-slate-500 mt-0.5 leading-tight"><?= htmlspecialchars($js['sub']) ?></span>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+            <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden flex">
                 <div class="<?= getProgressWidth($application['Status']) ?> <?= getProgressColor($application['Status']) ?> h-full transition-all duration-1000"></div>
             </div>
 

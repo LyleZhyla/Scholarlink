@@ -197,6 +197,109 @@ if ($module === 'applications' && $action === 'update_status') {
 
 
 // ==========================================
+// ==========================================
+// MODULE: BULK APPLICATION STATUS UPDATES
+// ==========================================
+if ($module === 'applications' && $action === 'bulk_update_status') {
+    $ids = array_values(array_unique(array_filter(array_map('intval', (array) ($_POST['application_ids'] ?? [])), fn($id) => $id > 0)));
+    $status = (string) ($_POST['status'] ?? '');
+    $allowed_bulk = ['Shortlisted', 'Approved', 'Rejected', 'For Resubmission'];
+    $return_tab = in_array($_POST['return_tab'] ?? '', ['pending', 'shortlisted', 'approved', 'rejected', 'waitlist'], true) ? $_POST['return_tab'] : 'pending';
+    $redirect_url = manageApplicationsUrl('tab=' . urlencode($return_tab));
+
+    if (!$ids || !in_array($status, $allowed_bulk, true)) {
+        $_SESSION['error'] = 'Select at least one application and a valid bulk action.';
+        header('Location: ' . $redirect_url);
+        exit();
+    }
+
+    require_once dirname(__DIR__, 2) . '/includes/application_authority.php';
+    require_once dirname(__DIR__, 2) . '/includes/waitlist.php';
+    require_once dirname(__DIR__, 2) . '/includes/award_notice.php';
+
+    $role = (string) ($_SESSION['role'] ?? '');
+    $me = (int) ($_SESSION['user_id'] ?? 0);
+    $updated = 0;
+    $waitlisted_cnt = 0;
+    $skipped = 0;
+    $skip_reasons = [];
+
+    foreach ($ids as $aid) {
+        try {
+            $authority = getApplicationAuthority($pdo, $aid);
+            if (!$authority || !canDecideApplication($authority, $role, $me)) {
+                $skipped++;
+                $skip_reasons['no authority'] = ($skip_reasons['no authority'] ?? 0) + 1;
+                continue;
+            }
+            if ($status === 'Approved' && applicationUsesConfiguredWorkflow($pdo, $aid)) {
+                $skipped++;
+                $skip_reasons['configured workflow'] = ($skip_reasons['configured workflow'] ?? 0) + 1;
+                continue;
+            }
+            if ($status === 'Approved') {
+                $wl = waitlistIfScholarshipFull($pdo, $aid, $me);
+                if ($wl) {
+                    $waitlisted_cnt++;
+                    continue;
+                }
+            }
+
+            $appeal_deadline = null;
+            if ($status === 'Rejected') {
+                $appeal_deadline = setApplicationDecision($pdo, $aid, $status);
+                $pdo->prepare("UPDATE application SET ResubmissionAllowed = 0, LastSavedAt = NOW() WHERE ApplicationID = ?")->execute([$aid]);
+            } else {
+                $pdo->prepare("UPDATE application SET Status = ?, ResubmissionAllowed = ?, LastSavedAt = NOW() WHERE ApplicationID = ?")
+                    ->execute([$status, $status === 'For Resubmission' ? 1 : 0, $aid]);
+            }
+            snapshotApplicationVersion($pdo, $aid, $status === 'For Resubmission' ? 'Correction Requested' : 'Bulk Status Changed', $me, "Bulk updated to $status");
+
+            $info_stmt = $pdo->prepare("SELECT u.Email, u.FirstName, sch.Name AS scholarship_name, sch.ScholarshipID, sch.NumberOfSlots, a.UserID FROM application a JOIN users u ON a.UserID = u.UserID JOIN scholarship sch ON a.ScholarshipID = sch.ScholarshipID WHERE a.ApplicationID = ?");
+            $info_stmt->execute([$aid]);
+            $info = $info_stmt->fetch(PDO::FETCH_ASSOC);
+
+            if ($info && $status === 'Approved') {
+                notifyAwardee($pdo, $aid);
+                if (!empty($info['NumberOfSlots']) && (int) $info['NumberOfSlots'] > 0) {
+                    $cntSt = $pdo->prepare("SELECT COUNT(*) FROM application WHERE ScholarshipID = ? AND Status = 'Approved'");
+                    $cntSt->execute([$info['ScholarshipID']]);
+                    if ((int) $cntSt->fetchColumn() >= (int) $info['NumberOfSlots']) {
+                        $pdo->prepare("UPDATE scholarship SET Status = 'Inactive' WHERE ScholarshipID = ?")->execute([$info['ScholarshipID']]);
+                    }
+                }
+            } elseif ($info) {
+                $notif_title = "Status Update: $status";
+                $notif_msg = $status === 'For Resubmission'
+                    ? "Corrections are required for your {$info['scholarship_name']} application. Open My Applications to update and resubmit."
+                    : ($status === 'Rejected'
+                        ? "Your application for the {$info['scholarship_name']} was Rejected. You may file an appeal until $appeal_deadline."
+                        : "Your application for the {$info['scholarship_name']} has been updated to: $status.");
+                $notif_type = $status === 'Rejected' ? 'danger' : ($status === 'For Resubmission' ? 'warning' : 'info');
+                $pdo->prepare("INSERT INTO notifications (UserID, Title, Message, Type) VALUES (?, ?, ?, ?)")
+                    ->execute([$info['UserID'], $notif_title, $notif_msg, $notif_type]);
+            }
+            $updated++;
+        } catch (Throwable $e) {
+            $skipped++;
+            $skip_reasons[$e->getMessage()] = ($skip_reasons[$e->getMessage()] ?? 0) + 1;
+        }
+    }
+
+    logAudit($pdo, $me, 'Bulk Application Update', "Bulk updated $updated application(s) to $status" . ($waitlisted_cnt ? ", $waitlisted_cnt waitlisted" : '') . ($skipped ? ", $skipped skipped" : '') . '.');
+    $parts = [];
+    if ($updated > 0) $parts[] = "$updated updated to $status";
+    if ($waitlisted_cnt > 0) $parts[] = "$waitlisted_cnt placed on waitlist (slots full)";
+    if ($skipped > 0) {
+        $reasons = implode(', ', array_map(fn($r, $n) => "$n $r", array_keys($skip_reasons), $skip_reasons));
+        $parts[] = "$skipped skipped ($reasons)";
+    }
+    $_SESSION[$updated > 0 || $waitlisted_cnt > 0 ? 'success' : 'error'] = 'Bulk action finished: ' . implode(' · ', $parts) . '.';
+    header('Location: ' . $redirect_url);
+    exit();
+}
+
+// ==========================================
 // MODULE: DOCUMENT VERIFICATION (EXTERNAL ADMIN & SUPER ADMIN)
 // ==========================================
 if ($module === 'verification') {

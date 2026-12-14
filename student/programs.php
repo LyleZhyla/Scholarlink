@@ -140,17 +140,43 @@ try {
         $approvedCnt = (int) ($sch['ApprovedCount'] ?? 0);
         $slotsLeft = $slotsCap > 0 ? max(0, $slotsCap - $approvedCnt) : null;
         $daysLeft = !empty($sch['Deadline']) ? (int) floor((strtotime($sch['Deadline']) - strtotime(date('Y-m-d'))) / 86400) : null;
+        $genderReq = (string) ($sch['GenderRequirement'] ?? 'Any');
+        $genderOk = ($genderReq === '' || $genderReq === 'Any' || $genderReq === ($student['Gender'] ?? ''));
+        $deadlineOk = ($daysLeft === null || $daysLeft >= 0);
+
+        $ineligibleReasons = [];
+        if (!$genderOk) $ineligibleReasons[] = $genderReq . ' applicants only';
+        if (!$deadlineOk) $ineligibleReasons[] = 'Deadline closed';
+        if ($minGwa > 0 && $current_db_gpa !== null && !$gwaOk) $ineligibleReasons[] = 'GWA must be ≤ ' . number_format($minGwa, 2);
+
+        $checkReasons = [];
+        if ($minGwa > 0 && $current_db_gpa === null) $checkReasons[] = 'Add GWA in profile';
+        if ($slotsLeft === 0) $checkReasons[] = 'Waitlist only';
+        if ($reqTotal > 0 && $reqReady < $reqTotal) $checkReasons[] = ($reqTotal - $reqReady) . ' document(s) to upload';
+
+        if (!empty($ineligibleReasons)) {
+            $matchTier = 'no';
+            $matchReason = implode(' · ', $ineligibleReasons);
+        } elseif (!empty($checkReasons)) {
+            $matchTier = 'partial';
+            $matchReason = implode(' · ', $checkReasons);
+        } else {
+            $matchTier = 'yes';
+            $matchReason = 'Meets GWA, course, year level, and vault requirements';
+        }
 
         $eligibilityMap[$sid] = [
-            'min_gwa'     => $minGwa,
-            'gwa_ok'      => $gwaOk,
-            'has_gpa'     => $current_db_gpa !== null,
-            'slots_cap'   => $slotsCap,
-            'slots_left'  => $slotsLeft,
-            'req_total'   => $reqTotal,
-            'req_ready'   => $reqReady,
-            'req_missing' => $reqMissing,
-            'days_left'   => $daysLeft,
+            'min_gwa'      => $minGwa,
+            'gwa_ok'       => $gwaOk,
+            'has_gpa'      => $current_db_gpa !== null,
+            'slots_cap'    => $slotsCap,
+            'slots_left'   => $slotsLeft,
+            'req_total'    => $reqTotal,
+            'req_ready'    => $reqReady,
+            'req_missing'  => $reqMissing,
+            'days_left'    => $daysLeft,
+            'match_tier'   => $matchTier,
+            'match_reason' => $matchReason,
         ];
 
         $jsScholarshipData[$sid] = $sch;
@@ -200,11 +226,17 @@ try {
                     </button>
                 <?php endforeach; ?>
             </div>
-            <select id="typeFilter" onchange="applyFilters()" class="bg-slate-50 border border-slate-200 text-slate-900 text-sm font-bold rounded-lg px-3 py-2 outline-none focus:ring-green-500 focus:border-green-500 cursor-pointer shrink-0">
-                <option value="">All Sources</option>
-                <option value="Government">🏛️ Government</option>
-                <option value="Private">🏢 Private</option>
-            </select>
+            <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+                <label class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-black uppercase tracking-wider cursor-pointer select-none hover:bg-emerald-100 transition-colors">
+                    <input type="checkbox" id="eligibleOnlyToggle" onchange="applyFilters()" class="w-4 h-4 accent-emerald-600 rounded cursor-pointer">
+                    <span>Only Eligible (<?= count(array_filter($eligibilityMap, fn($e) => $e['match_tier'] !== 'no')) ?>)</span>
+                </label>
+                <select id="typeFilter" onchange="applyFilters()" class="bg-slate-50 border border-slate-200 text-slate-900 text-sm font-bold rounded-lg px-3 py-2 outline-none focus:ring-green-500 focus:border-green-500 cursor-pointer shrink-0">
+                    <option value="">All Sources</option>
+                    <option value="Government">🏛️ Government</option>
+                    <option value="Private">🏢 Private</option>
+                </select>
+            </div>
         </div>
     <?php endif; ?>
 
@@ -216,13 +248,24 @@ try {
                 <p class="text-slate-500 font-medium text-sm">There are currently no active scholarships matching your specific course and year level.</p>
             </div>
         <?php else: ?>
-            <?php foreach($available_scholarships as $s): ?>
-                <div data-category="<?= htmlspecialchars($s['Category'] ?? DEFAULT_SCHOLARSHIP_CATEGORY) ?>" data-type="<?= htmlspecialchars($s['ScholarshipType'] ?? 'Private') ?>" class="scholarship-card bg-white rounded-2xl border border-slate-200 shadow-sm hover:shadow-md hover:border-green-300 transition-all flex flex-col lg:flex-row items-start lg:items-center justify-between p-5 group relative overflow-hidden">
+            <?php foreach($available_scholarships as $s):
+                $el = $eligibilityMap[$s['ScholarshipID']] ?? null;
+                $tier = $el['match_tier'] ?? 'partial';
+                $accentBar = $tier === 'yes' ? 'bg-green-500' : ($tier === 'partial' ? 'bg-amber-400' : 'bg-rose-400');
+            ?>
+                <div data-category="<?= htmlspecialchars($s['Category'] ?? DEFAULT_SCHOLARSHIP_CATEGORY) ?>" data-type="<?= htmlspecialchars($s['ScholarshipType'] ?? 'Private') ?>" data-eligible="<?= htmlspecialchars($tier) ?>" class="scholarship-card bg-white rounded-2xl border border-slate-200 shadow-sm hover:shadow-md hover:border-green-300 transition-all flex flex-col lg:flex-row items-start lg:items-center justify-between p-5 group relative overflow-hidden">
                     
-                    <div class="absolute top-0 left-0 w-1 h-full bg-green-500"></div>
+                    <div class="absolute top-0 left-0 w-1 h-full <?= $accentBar ?>"></div>
 
                     <div class="flex-1 min-w-0 pr-4 lg:pr-8 pl-3 w-full lg:w-auto">
-                        <div class="flex items-center gap-3 mb-1.5 flex-wrap">
+                        <div class="flex items-center gap-2.5 mb-1.5 flex-wrap">
+                            <?php if ($tier === 'yes'): ?>
+                                <span class="bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-md text-[9px] font-black uppercase tracking-widest border border-emerald-300 shrink-0" title="<?= htmlspecialchars($el['match_reason'] ?? '') ?>">✅ Fully Eligible</span>
+                            <?php elseif ($tier === 'partial'): ?>
+                                <span class="bg-amber-100 text-amber-800 px-2.5 py-0.5 rounded-md text-[9px] font-black uppercase tracking-widest border border-amber-300 shrink-0" title="<?= htmlspecialchars($el['match_reason'] ?? '') ?>">⚡ Eligible · <?= htmlspecialchars($el['match_reason'] ?? 'Check Requirements') ?></span>
+                            <?php else: ?>
+                                <span class="bg-rose-100 text-rose-800 px-2.5 py-0.5 rounded-md text-[9px] font-black uppercase tracking-widest border border-rose-300 shrink-0" title="<?= htmlspecialchars($el['match_reason'] ?? '') ?>">⛔ Not Qualified · <?= htmlspecialchars($el['match_reason'] ?? '') ?></span>
+                            <?php endif; ?>
                             <span class="bg-amber-50 text-amber-700 px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-widest border border-amber-200 shrink-0"><?= htmlspecialchars(categoryLabel($s['Category'] ?? null)) ?></span>
                             <?php if(!$s['ProgramID'] && !$s['YearLevel']): ?>
                                 <span class="bg-purple-50 text-purple-700 px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-widest border border-purple-100 shrink-0">🌍 Open to All</span>
@@ -570,10 +613,12 @@ try {
     function applyFilters() {
         const typeFilter = document.getElementById('typeFilter');
         const activeType = typeFilter ? typeFilter.value : '';
+        const eligibleOnly = !!document.getElementById('eligibleOnlyToggle')?.checked;
 
         cards = allCards.filter(card =>
             (!activeCategory || card.dataset.category === activeCategory) &&
-            (!activeType || card.dataset.type === activeType)
+            (!activeType || card.dataset.type === activeType) &&
+            (!eligibleOnly || card.dataset.eligible !== 'no')
         );
         totalItems = cards.length;
         currentPage = 1;

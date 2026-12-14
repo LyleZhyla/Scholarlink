@@ -12,6 +12,7 @@ if (!isset($_SESSION['logged_in']) || $_SESSION['role'] !== 'Internal_Admin') {
 }
 
 include '../includes/db_connect.php'; 
+require_once '../includes/colleges.php';
 
 // ✨ ACADEMIC TERM CHECKER
 try {
@@ -60,6 +61,33 @@ try {
     $charts['sex'] = $scholar_counts("CASE WHEN u.Gender IN ('Male', 'Female') THEN u.Gender END");
     $charts['region'] = $scholar_counts('u.Region', 8);
     $charts['program'] = $scholar_counts('COALESCE(p.ProgramName, u.Major)', 10);
+
+    // Scholars & Applications by TAU College
+    $collegeBuckets = [];
+    foreach (array_keys(TAU_COLLEGES) as $cCode) {
+        $collegeBuckets[$cCode] = ['scholars' => 0, 'applicants' => 0];
+    }
+    $col_rows = $pdo->query("
+        SELECT COALESCE(p.ProgramName, u.Major) AS ProgName,
+               COUNT(a.ApplicationID) AS total_apps,
+               SUM(CASE WHEN a.Status = 'Approved' THEN 1 ELSE 0 END) AS approved_cnt
+        FROM application a
+        JOIN users u ON u.UserID = a.UserID
+        LEFT JOIN program p ON p.ProgramID = u.ProgramID
+        GROUP BY ProgName
+    ")->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($col_rows as $cr) {
+        $cCode = collegeCodeForProgram((string) ($cr['ProgName'] ?? ''));
+        if (!isset($collegeBuckets[$cCode])) continue;
+        $collegeBuckets[$cCode]['applicants'] += (int) $cr['total_apps'];
+        $collegeBuckets[$cCode]['scholars']   += (int) $cr['approved_cnt'];
+    }
+    $charts['college'] = [
+        'codes'      => array_keys($collegeBuckets),
+        'labels'     => array_keys($collegeBuckets),
+        'applicants' => array_column($collegeBuckets, 'applicants'),
+        'scholars'   => array_column($collegeBuckets, 'scholars'),
+    ];
 
     // Applications and approvals per academic term (terms with the same name are one term), oldest first
     require_once '../includes/reports.php';
@@ -164,6 +192,24 @@ try {
             <div class="relative h-64"><canvas id="regionChart" aria-label="Scholars by region"></canvas></div>
         </div>
     </div>
+    <div class="<?= $chart_card ?> mb-8">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-5">
+            <div>
+                <h3 class="<?= $chart_title ?>">Scholars &amp; Applications by TAU College</h3>
+                <p class="text-xs font-bold text-slate-400">Click any college bar or pill to view filtered applications</p>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+                <?php foreach (TAU_COLLEGES as $cCode => $cFull): ?>
+                    <a href="manage_applications.php?program=<?= urlencode('college:' . $cCode) ?>" title="<?= htmlspecialchars($cFull) ?>"
+                       class="px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-blue-600 hover:text-white border border-slate-200 text-[11px] font-black text-slate-700 uppercase tracking-wider transition-all">
+                        <?= htmlspecialchars($cCode) ?>
+                    </a>
+                <?php endforeach; ?>
+            </div>
+        </div>
+        <div class="relative h-64"><canvas id="collegeChart" aria-label="Scholars and applications by TAU college"></canvas></div>
+    </div>
+
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-12">
         <div class="<?= $chart_card ?>">
             <h3 class="<?= $chart_title ?>">Scholars by Program</h3>
@@ -293,6 +339,22 @@ try {
         make('regionChart', { type: 'bar',
             data: { labels: CHARTS.region.labels, datasets: [{ label: 'Scholars', data: CHARTS.region.data, backgroundColor: '#16a34a', borderRadius: 8, maxBarThickness: 36 }] },
             options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: axes(false) } });
+
+        make('collegeChart', { type: 'bar',
+            data: { labels: CHARTS.college.labels, datasets: [
+                { label: 'Applications', data: CHARTS.college.applicants, backgroundColor: '#2563eb', borderRadius: 6, maxBarThickness: 36 },
+                { label: 'Approved Scholars', data: CHARTS.college.scholars, backgroundColor: '#16a34a', borderRadius: 6, maxBarThickness: 36 },
+            ] },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                onClick: (_evt, els) => {
+                    if (!els.length) return;
+                    const code = CHARTS.college.codes[els[0].index];
+                    if (code) window.location.href = 'manage_applications.php?program=' + encodeURIComponent('college:' + code);
+                },
+                onHover: (evt, els) => { if (evt?.native?.target) evt.native.target.style.cursor = els.length ? 'pointer' : 'default'; },
+                plugins: { legend: legendBottom }, scales: axes(false)
+            } });
 
         make('programChart', { type: 'bar',
             data: { labels: CHARTS.program.labels, datasets: [{ label: 'Scholars', data: CHARTS.program.data, backgroundColor: CHARTS.program.labels.map((_, i) => PALETTE[i % PALETTE.length]), borderRadius: 6, maxBarThickness: 22 }] },

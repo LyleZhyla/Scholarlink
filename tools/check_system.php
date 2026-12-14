@@ -231,6 +231,8 @@ $need = [
     ['restoration_drills', null, '2026-11-02_disaster_recovery_standards.sql'],
     ['chatbot_response_cache', null, '2026-12-10_chatbot_cache.sql'],
     ['ai_system_reports', null, '2026-12-10_ai_system_reports.sql'],
+    ['broadcast_announcements', null, '2026-12-15_announcements_and_presets.sql'],
+    ['report_presets', null, '2026-12-15_announcements_and_presets.sql'],
 ];
 $missing = [];
 foreach ($need as [$table, $column, $migration]) {

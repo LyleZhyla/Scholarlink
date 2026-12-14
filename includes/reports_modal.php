@@ -40,6 +40,20 @@ if ($rm_scope) {
         </div>
 
         <form id="rmForm" onsubmit="event.preventDefault(); rmPreview();" class="p-6 lg:p-8 space-y-4">
+            <!-- Saved Report Presets bar -->
+            <div class="flex flex-wrap items-center gap-2 p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
+                <span class="text-[11px] font-black text-slate-600 uppercase tracking-widest px-1">⭐ Saved Presets</span>
+                <select id="rmPresetSelect" onchange="rmApplyPreset(this.value)" class="flex-1 min-w-[200px] bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-700 outline-none focus:border-blue-500 cursor-pointer">
+                    <option value="">— Choose a saved preset —</option>
+                </select>
+                <button type="button" onclick="rmSavePreset()" class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-black uppercase tracking-wider transition-all">
+                    <i class="fas fa-bookmark"></i> Save Current
+                </button>
+                <button type="button" id="rmDeletePresetBtn" onclick="rmDeletePreset()" class="hidden px-3 py-2 rounded-xl bg-white hover:bg-red-50 border border-red-200 text-red-600 text-[11px] font-black uppercase tracking-wider transition-all" title="Delete selected preset">
+                    <i class="fas fa-trash"></i>
+                </button>
+            </div>
+
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                     <label class="<?= $rm_label ?>">Report</label>
@@ -135,6 +149,7 @@ if ($rm_scope) {
         m.classList.remove('hidden');
         m.classList.add('flex');
         rmSync();
+        rmLoadPresets();
     }
     function closeReportsModal() {
         const m = document.getElementById('reportsModal');
@@ -296,6 +311,104 @@ if ($rm_scope) {
     function rmExport(format) {
         if (!rmPickReady()) return;
         window.open(rmQuery(format) + (format === 'xlsx' ? '&download=1' : ''), '_blank');
+    }
+
+    // ---------- Saved report presets ----------
+    let rmPresets = [];
+
+    async function rmLoadPresets(selectId = '') {
+        try {
+            const res = await fetch('../actions/report_presets.php');
+            const data = await res.json();
+            if (!data.success) return;
+            rmPresets = data.presets || [];
+            const sel = document.getElementById('rmPresetSelect');
+            if (!sel) return;
+            sel.innerHTML = '<option value="">— Choose a saved preset (' + rmPresets.length + ') —</option>' +
+                rmPresets.map(p => `<option value="${p.id}">${rmEsc(p.name)}${p.shared ? ' (Shared)' : ''}</option>`).join('');
+            if (selectId) sel.value = String(selectId);
+            rmSyncPresetDeleteBtn();
+        } catch (e) {}
+    }
+
+    function rmSyncPresetDeleteBtn() {
+        const sel = document.getElementById('rmPresetSelect');
+        const btn = document.getElementById('rmDeletePresetBtn');
+        if (!sel || !btn) return;
+        const p = rmPresets.find(x => String(x.id) === String(sel.value));
+        btn.classList.toggle('hidden', !(p && p.can_delete));
+    }
+
+    async function rmApplyPreset(id) {
+        rmSyncPresetDeleteBtn();
+        if (!id) return;
+        const p = rmPresets.find(x => String(x.id) === String(id));
+        if (!p) return;
+        const form = document.getElementById('rmForm');
+        document.getElementById('rmType').value = p.type || 'scholars';
+        document.getElementById('rmScholarship').value = p.scholarship_id || '';
+        const f = p.filters || {};
+        ['ay', 'semester', 'program', 'gender', 'citizenship', 'region', 'municipality', 'status'].forEach(k => {
+            const el = form.querySelector('[name="' + k + '"]');
+            if (el) el.value = f[k] || '';
+        });
+        const closed = form.querySelector('[name="include_closed"]');
+        if (closed) closed.checked = f.include_closed === '1';
+        rmCols = null;
+        rmSync();
+        if (p.columns) {
+            await rmLoadColumns();
+            if (rmCols) {
+                const picked = p.columns.split(',').map(s => s.trim()).filter(Boolean);
+                if (picked.length) {
+                    rmCols.picked = new Set(picked);
+                    rmRenderPicker();
+                }
+            }
+        }
+        rmPreview();
+    }
+
+    async function rmSavePreset() {
+        const name = prompt('Name this report preset (e.g., "CET Active Scholars — 1st Sem"):');
+        if (!name || !name.trim()) return;
+        const form = document.getElementById('rmForm');
+        const filters = {};
+        ['ay', 'semester', 'program', 'gender', 'citizenship', 'region', 'municipality', 'status'].forEach(k => {
+            const val = form.querySelector('[name="' + k + '"]')?.value || '';
+            if (val !== '') filters[k] = val;
+        });
+        if (form.querySelector('[name="include_closed"]')?.checked) filters.include_closed = '1';
+        const res = await fetch('../actions/report_presets.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                action: 'save',
+                name: name.trim(),
+                type: document.getElementById('rmType').value,
+                scholarship_id: document.getElementById('rmScholarship').value,
+                filters,
+                columns: document.getElementById('rmColumns').value,
+                shared: <?= in_array($_SESSION['role'] ?? '', ['Super_Admin', 'Internal_Admin'], true) ? 'true' : 'false' ?>
+            })
+        });
+        const data = await res.json();
+        if (!data.success) { alert(data.error || 'Could not save preset.'); return; }
+        await rmLoadPresets(data.id);
+    }
+
+    async function rmDeletePreset() {
+        const sel = document.getElementById('rmPresetSelect');
+        if (!sel || !sel.value) return;
+        const p = rmPresets.find(x => String(x.id) === String(sel.value));
+        if (!p || !confirm(`Delete saved preset "${p.name}"?`)) return;
+        const res = await fetch('../actions/report_presets.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'delete', preset_id: Number(p.id) })
+        });
+        const data = await res.json();
+        if (data.success) await rmLoadPresets();
     }
 
     // ---------- Sponsor report format ----------

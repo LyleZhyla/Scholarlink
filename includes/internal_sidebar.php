@@ -28,6 +28,7 @@
             ],
             'Communication' => [
                 ['messages.php',            '💬', 'Messages'],
+                ['announcements.php',       '📢', 'Announcements'],
             ],
         ];
 

@@ -105,6 +105,25 @@ try {
     $unread_stmt->execute(['uid' => $user_id]);
     $unread_notifications = $unread_stmt->fetchAll();
 
+    // Upcoming scholarship deadlines (within 14 days) matching this student's program
+    $dl_stmt = $pdo->prepare("
+        SELECT s.ScholarshipID, s.Name, s.Deadline, DATEDIFF(s.Deadline, CURDATE()) AS DaysLeft
+        FROM scholarship s
+        WHERE s.Status = 'Active'
+          AND s.Deadline IS NOT NULL
+          AND s.Deadline >= CURDATE()
+          AND DATEDIFF(s.Deadline, CURDATE()) <= 14
+          AND (
+              NOT EXISTS (SELECT 1 FROM scholarship_programs sp WHERE sp.ScholarshipID = s.ScholarshipID)
+              OR EXISTS (SELECT 1 FROM scholarship_programs sp WHERE sp.ScholarshipID = s.ScholarshipID AND sp.ProgramID = :pid)
+          )
+          AND NOT EXISTS (SELECT 1 FROM application a WHERE a.UserID = :uid AND a.ScholarshipID = s.ScholarshipID)
+        ORDER BY s.Deadline ASC
+        LIMIT 3
+    ");
+    $dl_stmt->execute(['pid' => $user['ProgramID'] ?? 0, 'uid' => $user_id]);
+    $upcoming_deadlines = $dl_stmt->fetchAll(PDO::FETCH_ASSOC);
+
 } catch (PDOException $e) { die("Dashboard Error: " . $e->getMessage()); }
 
 function getNotificationStyle($type) {
@@ -175,6 +194,43 @@ function time_elapsed_string($datetime, $full = false) {
     </a>
     <?php endif; ?>
 
+    <?php if (!empty($upcoming_deadlines) || $req_outstanding > 0): ?>
+    <div class="mb-8 grid grid-cols-1 <?= (!empty($upcoming_deadlines) && $req_outstanding > 0) ? 'lg:grid-cols-2' : '' ?> gap-4">
+        <?php if ($req_outstanding > 0): ?>
+        <a href="requirements.php" class="flex items-center justify-between gap-4 p-5 rounded-[1.5rem] border border-rose-200 bg-rose-50 hover:bg-rose-100/80 transition-colors">
+            <div class="flex items-center gap-3.5 min-w-0">
+                <div class="w-11 h-11 rounded-2xl bg-rose-600 text-white flex items-center justify-center text-lg shrink-0 shadow-sm">⚠️</div>
+                <div class="min-w-0">
+                    <p class="text-[10px] font-black text-rose-700 uppercase tracking-widest">Action Needed</p>
+                    <p class="text-sm font-black text-slate-900 mt-0.5"><?= (int) $req_outstanding ?> document<?= $req_outstanding === 1 ? '' : 's' ?> missing or need re-upload</p>
+                </div>
+            </div>
+            <span class="shrink-0 bg-slate-900 text-white px-4 py-2.5 rounded-xl font-black text-[11px] uppercase tracking-widest">Fix Now →</span>
+        </a>
+        <?php endif; ?>
+        <?php if (!empty($upcoming_deadlines)): ?>
+        <div class="p-5 rounded-[1.5rem] border border-blue-200 bg-blue-50/70 flex flex-col justify-between gap-3">
+            <div class="flex items-center justify-between gap-2">
+                <span class="text-[10px] font-black text-blue-700 uppercase tracking-widest">⏰ Closing Soon (Next 14 Days)</span>
+                <a href="programs.php" class="text-[10px] font-black text-blue-700 hover:underline uppercase tracking-widest">Browse All →</a>
+            </div>
+            <div class="flex flex-wrap gap-2">
+                <?php foreach ($upcoming_deadlines as $dl):
+                    $dLeft = (int) $dl['DaysLeft'];
+                    $dlTag = $dLeft === 0 ? 'Closes Today!' : ($dLeft === 1 ? '1 day left' : $dLeft . ' days left');
+                    $dlPill = $dLeft <= 3 ? 'bg-rose-600 text-white' : 'bg-blue-600 text-white';
+                ?>
+                    <a href="programs.php" class="inline-flex items-center gap-2 bg-white border border-blue-200 hover:border-blue-400 px-3 py-1.5 rounded-xl text-xs font-bold text-slate-800 transition-all">
+                        <span class="truncate max-w-[180px]"><?= htmlspecialchars($dl['Name']) ?></span>
+                        <span class="<?= $dlPill ?> px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider shrink-0"><?= $dlTag ?></span>
+                    </a>
+                <?php endforeach; ?>
+            </div>
+        </div>
+        <?php endif; ?>
+    </div>
+    <?php endif; ?>
+
     <div class="grid grid-cols-1 md:grid-cols-3 gap-4 lg:gap-8 mb-8 lg:mb-12">
         <div class="bg-white p-6 lg:p-8 rounded-[2rem] border border-slate-200 shadow-sm hover:border-blue-400 transition-all group">
             <div class="flex justify-between items-start mb-4">
@@ -223,20 +279,20 @@ function time_elapsed_string($datetime, $full = false) {
                             default => 'bg-blue-50 text-blue-600 border-blue-200'
                         };
                     ?>
-                        <div class="flex items-center justify-between p-5 border border-slate-100 rounded-2xl hover:border-slate-300 transition-all hover:bg-slate-50 group">
+                        <a href="view_application.php?id=<?= (int) $history['ApplicationID'] ?>" class="flex items-center justify-between p-5 border border-slate-100 rounded-2xl hover:border-slate-300 transition-all hover:bg-slate-50 group">
                             <div class="flex items-center gap-4">
                                 <div class="w-10 h-10 bg-white border border-slate-200 text-slate-400 rounded-full flex items-center justify-center text-sm shadow-sm group-hover:text-blue-600 transition-colors">📄</div>
                                 <div>
-                                    <h4 class="font-black text-slate-900 text-sm lg:text-base"><?= htmlspecialchars($history['scholarship_name']) ?></h4>
+                                    <h4 class="font-black text-slate-900 text-sm lg:text-base group-hover:text-blue-600 transition-colors"><?= htmlspecialchars($history['scholarship_name']) ?></h4>
                                     <p class="text-[10px] lg:text-xs font-bold text-slate-400 uppercase tracking-widest mt-1">
-                                        Submitted on <?= date('M d, Y', strtotime($history['DateSubmitted'])) ?>
+                                        Submitted on <?= date('M d, Y', strtotime($history['DateSubmitted'])) ?> · Click to view progress
                                     </p>
                                 </div>
                             </div>
                             <span class="<?= $badgeStyle ?> px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest border">
-                                <?= $history['Status'] ?>
+                                <?= htmlspecialchars($history['Status']) ?>
                             </span>
-                        </div>
+                        </a>
                     <?php endforeach; ?>
                 <?php endif; ?>
             </div>

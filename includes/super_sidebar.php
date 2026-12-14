@@ -32,6 +32,7 @@
             'People' => [
                 ['users.php',               '👥', 'Users'],
                 ['profile_requests.php',    '📝', 'Profile Requests'],
+                ['announcements.php',       '📢', 'Announcements'],
             ],
             'System' => [
                 ['logs.php',                '🧾', 'Logs'],

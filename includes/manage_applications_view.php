@@ -101,6 +101,37 @@ $stmt = $pdo->prepare($query);
 $stmt->execute($params);
 $applications = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
+// Batch-load duplicate / multi-scholarship conflict detection across all non-rejected applications
+$initial_program_filter = normalizeCollegeProgramFilter($pdo, (string) ($_GET['program'] ?? ''));
+$otherAppsByApp = [];
+$conflictCount = 0;
+if ($applications) {
+    $userIds = array_values(array_unique(array_map('intval', array_column($applications, 'UserID'))));
+    if ($userIds) {
+        $allActiveByUser = [];
+        $cStmt = $pdo->query("
+            SELECT a.UserID, a.ApplicationID, a.Status, s.Name AS ScholarshipName, s.ScholarshipType
+            FROM application a
+            JOIN scholarship s ON s.ScholarshipID = a.ScholarshipID
+            WHERE a.UserID IN (" . implode(',', $userIds) . ")
+              AND a.Status NOT IN ('Rejected', 'Disqualified', 'Withdrawn', 'Slot Vacated')
+        ");
+        foreach ($cStmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $allActiveByUser[(int) $row['UserID']][] = $row;
+        }
+        foreach ($applications as $appRow) {
+            $aid = (int) $appRow['ApplicationID'];
+            $uid = (int) $appRow['UserID'];
+            $others = array_values(array_filter($allActiveByUser[$uid] ?? [], fn($o) => (int) $o['ApplicationID'] !== $aid));
+            if ($others) {
+                $otherAppsByApp[$aid] = $others;
+                $conflictCount++;
+            }
+        }
+    }
+}
+$bulk_enabled = in_array($active_tab, ['pending', 'shortlisted'], true);
+
 // Batch-load custom answers + versioned rubrics in O(1) queries and deduplicate rubrics for compact JS payload
 $rubricsCatalog = [];
 $jsApplications = [];
@@ -256,9 +287,15 @@ if ($applications) {
                             <i class="fas fa-graduation-cap text-slate-400 group-focus-within:text-blue-500 transition-colors"></i>
                         </div>
                         <select id="courseSearch" onchange="predictiveSearch()" aria-label="Filter by College or Program" class="w-full bg-slate-50 border border-slate-200 pl-11 pr-4 py-3.5 rounded-xl text-sm font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all cursor-pointer">
-                            <?= renderCollegeProgramOptions($pdo, '', [], 'All Colleges & Programs') ?>
+                            <?= renderCollegeProgramOptions($pdo, $initial_program_filter, [], 'All Colleges & Programs') ?>
                         </select>
                     </div>
+                    <?php if ($conflictCount > 0): ?>
+                    <label class="inline-flex items-center gap-2 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl px-3.5 py-3 text-[11px] font-black uppercase tracking-wider cursor-pointer shrink-0 select-none hover:bg-rose-100 transition-colors" title="Show only applicants who already hold or applied for another active scholarship">
+                        <input type="checkbox" id="conflictsOnlyToggle" onchange="predictiveSearch()" class="w-4 h-4 accent-rose-600 rounded cursor-pointer">
+                        <span>⚠️ Conflicts (<?= $conflictCount ?>)</span>
+                    </label>
+                    <?php endif; ?>
                     <div class="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 shrink-0">
                         <span class="text-[11px] font-black text-slate-500 uppercase tracking-widest">Show:</span>
                         <select id="itemsPerPage" onchange="changeItemsPerPage()" class="bg-transparent text-sm font-bold text-slate-800 outline-none cursor-pointer py-1">
@@ -274,6 +311,32 @@ if ($applications) {
                 </div>
             </div>
 
+            <!-- BULK ACTION BAR -->
+            <?php if ($bulk_enabled && !empty($applications)): ?>
+            <div class="bg-white border border-slate-200 rounded-2xl px-4 py-3 mb-4 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+                <label class="inline-flex items-center gap-2.5 text-xs font-black text-slate-700 uppercase tracking-wider cursor-pointer select-none">
+                    <input type="checkbox" id="bulkSelectAll" onchange="toggleSelectAllVisible(this.checked)" class="w-4 h-4 accent-blue-600 rounded cursor-pointer">
+                    <span>Select Visible</span>
+                    <span id="bulkSelectedBadge" class="hidden px-2 py-0.5 rounded-md bg-blue-100 text-blue-700 text-[10px] font-black">0 selected</span>
+                </label>
+                <form id="bulkActionForm" action="../actions/process_crud.php" method="POST" class="hidden flex-wrap items-center gap-2 m-0" onsubmit="return submitBulkAction()">
+                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken()) ?>">
+                    <input type="hidden" name="module" value="applications">
+                    <input type="hidden" name="action" value="bulk_update_status">
+                    <input type="hidden" name="return_tab" value="<?= htmlspecialchars($active_tab) ?>">
+                    <input type="hidden" name="status" id="bulkTargetStatus" value="">
+                    <div id="bulkHiddenIds"></div>
+                    <?php if ($active_tab === 'pending'): ?>
+                        <button type="button" onclick="triggerBulk('Shortlisted')" class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-black uppercase tracking-wider transition-all shadow-sm">⭐ Shortlist Selected</button>
+                    <?php endif; ?>
+                    <button type="button" onclick="triggerBulk('Approved')" class="px-3.5 py-2 rounded-xl bg-green-600 hover:bg-green-700 text-white text-[11px] font-black uppercase tracking-wider transition-all shadow-sm">✓ Approve Selected</button>
+                    <button type="button" onclick="triggerBulk('For Resubmission')" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-black uppercase tracking-wider transition-all shadow-sm">↺ Request Resubmission</button>
+                    <button type="button" onclick="triggerBulk('Rejected')" class="px-3.5 py-2 rounded-xl bg-white hover:bg-red-50 text-red-600 border border-red-200 text-[11px] font-black uppercase tracking-wider transition-all">✕ Reject</button>
+                    <button type="button" onclick="clearBulkSelection()" class="px-3 py-2 rounded-xl text-slate-400 hover:text-slate-700 text-[11px] font-black uppercase tracking-wider">Clear</button>
+                </form>
+            </div>
+            <?php endif; ?>
+
             <!-- APPLICATIONS LIST -->
             <div id="applicationsGrid" class="flex flex-col gap-3">
                 <div id="emptyState" class="py-16 text-center bg-white border border-dashed border-slate-300 rounded-[2rem] <?= empty($applications) ? '' : 'hidden' ?>">
@@ -287,15 +350,25 @@ if ($applications) {
                 <?php foreach ($applications as $app):
                     $appProgramLabel = (string) ($app['ProgramName'] ?: ($app['Major'] ?? ''));
                     $appCollegeCode  = collegeCodeForProgram($appProgramLabel);
+                    $aid             = (int) $app['ApplicationID'];
+                    $appConflicts    = $otherAppsByApp[$aid] ?? [];
+                    $hasApprovedConflict = !empty(array_filter($appConflicts, fn($c) => ($c['Status'] ?? '') === 'Approved'));
+                    $conflictTip     = implode('; ', array_map(fn($c) => $c['ScholarshipName'] . ' (' . $c['Status'] . ')', $appConflicts));
+                    $canBulkThis     = $bulk_enabled && (!$is_internal || !empty($app['IsInternal'])) && $app['Status'] !== 'For Resubmission';
                 ?>
-                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm hover:shadow-md transition-all p-4 flex flex-col xl:flex-row items-start xl:items-center justify-between gap-4 group app-card"
+                    <div class="bg-white rounded-2xl border <?= $hasApprovedConflict ? 'border-rose-300' : 'border-slate-200' ?> shadow-sm hover:shadow-md transition-all p-4 flex flex-col xl:flex-row items-start xl:items-center justify-between gap-4 group app-card"
+                         data-id="<?= $aid ?>"
                          data-name="<?= strtolower(htmlspecialchars($app['FirstName'] . ' ' . $app['LastName'] . ' ' . $app['StudentID_Num'])) ?>"
                          data-scholarship="<?= strtolower(htmlspecialchars($app['ScholarshipName'])) ?>"
                          data-course="<?= strtolower(htmlspecialchars($appProgramLabel)) ?>"
                          data-program-id="<?= (int) ($app['ProgramID'] ?? 0) ?>"
-                         data-college="<?= htmlspecialchars($appCollegeCode) ?>">
+                         data-college="<?= htmlspecialchars($appCollegeCode) ?>"
+                         data-conflict="<?= !empty($appConflicts) ? '1' : '0' ?>">
 
-                        <div class="flex items-center gap-4 w-full xl:w-1/4 shrink-0">
+                        <div class="flex items-center gap-3.5 w-full xl:w-1/4 shrink-0">
+                            <?php if ($bulk_enabled): ?>
+                                <input type="checkbox" class="bulk-app-cb w-4 h-4 accent-blue-600 rounded shrink-0 <?= $canBulkThis ? 'cursor-pointer' : 'opacity-30 cursor-not-allowed' ?>" value="<?= $aid ?>" <?= $canBulkThis ? 'onchange="syncBulkBar()"' : 'disabled title="Managed by external sponsor or awaiting resubmission"' ?>>
+                            <?php endif; ?>
                             <div class="w-12 h-12 bg-blue-50 text-blue-600 rounded-full flex items-center justify-center font-black text-lg shrink-0">
                                 <?= substr(htmlspecialchars($app['FirstName']), 0, 1) ?>
                             </div>
@@ -306,9 +379,16 @@ if ($applications) {
                                 <p class="text-[11px] font-bold text-slate-500 uppercase tracking-widest mt-0.5 truncate">
                                     APP #<?= str_pad((string) $app['ApplicationID'], 5, '0', STR_PAD_LEFT) ?> &bull; <?= htmlspecialchars((string) $app['StudentID_Num']) ?>
                                 </p>
-                                <?php if (in_array($app['Status'], ['Under Review', 'For Resubmission'], true)): ?>
-                                    <span class="inline-block mt-1 px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-widest bg-amber-50 text-amber-700 border border-amber-200"><?= htmlspecialchars($app['Status']) ?></span>
-                                <?php endif; ?>
+                                <div class="flex flex-wrap gap-1 mt-1">
+                                    <?php if (in_array($app['Status'], ['Under Review', 'For Resubmission'], true)): ?>
+                                        <span class="inline-block px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-widest bg-amber-50 text-amber-700 border border-amber-200"><?= htmlspecialchars($app['Status']) ?></span>
+                                    <?php endif; ?>
+                                    <?php if (!empty($appConflicts)): ?>
+                                        <span class="inline-block px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-widest border <?= $hasApprovedConflict ? 'bg-rose-50 text-rose-700 border-rose-300' : 'bg-amber-50 text-amber-700 border-amber-300' ?>" title="Other active grant(s): <?= htmlspecialchars($conflictTip) ?>">
+                                            <?= $hasApprovedConflict ? '🛑 Holds Active Grant' : '⚠️ Multi-App (' . (count($appConflicts) + 1) . ')' ?>
+                                        </span>
+                                    <?php endif; ?>
+                                </div>
                             </div>
                         </div>
 
@@ -731,6 +811,7 @@ if ($applications) {
         const query       = (document.getElementById('liveSearch')?.value || '').toLowerCase().trim();
         const schQuery    = (document.getElementById('scholarshipSearch')?.value || '').toLowerCase().trim();
         const courseVal   = (document.getElementById('courseSearch')?.value || '').trim();
+        const onlyConf    = !!document.getElementById('conflictsOnlyToggle')?.checked;
 
         filteredCards = masterCards.filter(card => {
             const cardName  = card.getAttribute('data-name') || '';
@@ -745,7 +826,8 @@ if ($applications) {
             }
             return (!query || cardName.includes(query))
                 && (!schQuery || cardSch.includes(schQuery))
-                && matchCourse;
+                && matchCourse
+                && (!onlyConf || card.getAttribute('data-conflict') === '1');
         });
         currentPage = 1;
         renderPagination();
@@ -756,8 +838,60 @@ if ($applications) {
             const el = document.getElementById(id);
             if (el) el.value = '';
         });
+        const conf = document.getElementById('conflictsOnlyToggle');
+        if (conf) conf.checked = false;
         predictiveSearch();
     }
+
+    function syncBulkBar() {
+        const checked = Array.from(document.querySelectorAll('.bulk-app-cb:checked'));
+        const badge = document.getElementById('bulkSelectedBadge');
+        const form = document.getElementById('bulkActionForm');
+        if (badge) {
+            badge.textContent = checked.length + ' selected';
+            badge.classList.toggle('hidden', checked.length === 0);
+        }
+        if (form) {
+            form.classList.toggle('hidden', checked.length === 0);
+            form.classList.toggle('flex', checked.length > 0);
+        }
+    }
+
+    function toggleSelectAllVisible(checked) {
+        filteredCards.forEach(card => {
+            if (card.style.display === 'none') return;
+            const cb = card.querySelector('.bulk-app-cb:not(:disabled)');
+            if (cb) cb.checked = checked;
+        });
+        syncBulkBar();
+    }
+
+    function clearBulkSelection() {
+        document.querySelectorAll('.bulk-app-cb').forEach(cb => cb.checked = false);
+        const all = document.getElementById('bulkSelectAll');
+        if (all) all.checked = false;
+        syncBulkBar();
+    }
+
+    function triggerBulk(targetStatus) {
+        const checked = Array.from(document.querySelectorAll('.bulk-app-cb:checked'));
+        if (!checked.length) { alert('Select at least one application first.'); return; }
+        const labels = { Shortlisted: 'shortlist', Approved: 'approve', Rejected: 'reject', 'For Resubmission': 'request document resubmission for' };
+        if (!confirm(`Are you sure you want to ${labels[targetStatus] || targetStatus} ${checked.length} selected application(s)?`)) return;
+        document.getElementById('bulkTargetStatus').value = targetStatus;
+        const container = document.getElementById('bulkHiddenIds');
+        container.innerHTML = '';
+        checked.forEach(cb => {
+            const inp = document.createElement('input');
+            inp.type = 'hidden';
+            inp.name = 'application_ids[]';
+            inp.value = cb.value;
+            container.appendChild(inp);
+        });
+        document.getElementById('bulkActionForm').submit();
+    }
+
+    function submitBulkAction() { return true; }
 
     function renderPagination() {
         masterCards.forEach(card => card.style.display = 'none');
@@ -809,7 +943,13 @@ if ($applications) {
         document.getElementById('applicationsGrid')?.scrollIntoView({ behavior: 'smooth' });
     }
 
-    document.addEventListener('DOMContentLoaded', () => renderPagination());
+    document.addEventListener('DOMContentLoaded', () => {
+        if ((document.getElementById('courseSearch')?.value || '') !== '') {
+            predictiveSearch();
+        } else {
+            renderPagination();
+        }
+    });
 
     function openAnnexModal() {
         const m = document.getElementById('annexModal');

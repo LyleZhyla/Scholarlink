@@ -41,7 +41,7 @@ if (!function_exists('runReport')) {
         'scholarship' => 'Scholarship', 'sponsor' => 'Sponsor / Provider', 'category' => 'Category', 'type' => 'Type',
         'award' => 'Award Amount', 'frequency' => 'Release',
         'status' => 'Application Status', 'date_applied' => 'Date Applied', 'academic_year' => 'Academic Year', 'semester' => 'Semester',
-        'score' => 'Evaluation Score',
+        'score' => 'Evaluation Score', 'multi_grant' => 'Other Active Grants',
     ]);
 
     // The registration form's sections, for the "Information to include" picker
@@ -52,7 +52,7 @@ if (!function_exists('runReport')) {
         'Academic Information'      => ['college', 'program', 'year_level', 'gwa', 'units'],
         'Family Background'         => ['father', 'father_last', 'father_first', 'father_middle', 'mother', 'mother_last', 'mother_first', 'mother_middle'],
         'Special Status'            => ['disability', 'indigenous', 'solo_parent', 'first_gen'],
-        'Scholarship & Application' => ['scholarship', 'sponsor', 'category', 'type', 'award', 'frequency', 'status', 'date_applied', 'academic_year', 'semester', 'score'],
+        'Scholarship & Application' => ['scholarship', 'sponsor', 'category', 'type', 'award', 'frequency', 'status', 'date_applied', 'academic_year', 'semester', 'score', 'multi_grant'],
     ]);
 
     // Columns of the "List of Scholarships Available" report
@@ -321,8 +321,27 @@ if (!function_exists('runReport')) {
             }
         }
 
+        // Multi-grant check when the 'multi_grant' column is selected
+        $other_grants_by_app = [];
+        if ($records && array_filter($columns, fn($c) => $c['key'] === 'multi_grant')) {
+            $uids = array_values(array_unique(array_map('intval', array_column($records, 'UserID'))));
+            if ($uids) {
+                $by_u = [];
+                foreach ($pdo->query("SELECT a.UserID, a.ApplicationID, a.Status, s.Name FROM application a JOIN scholarship s ON s.ScholarshipID = a.ScholarshipID WHERE a.UserID IN (" . implode(',', $uids) . ") AND a.Status NOT IN ('Rejected', 'Disqualified', 'Withdrawn', 'Slot Vacated')") as $og) {
+                    $by_u[(int) $og['UserID']][] = $og;
+                }
+                foreach ($records as $rec) {
+                    $others = array_filter($by_u[(int) $rec['UserID']] ?? [], fn($o) => (int) $o['ApplicationID'] !== (int) $rec['ApplicationID']);
+                    if ($others) {
+                        $other_grants_by_app[(int) $rec['ApplicationID']] = implode('; ', array_map(fn($o) => $o['Name'] . ' (' . $o['Status'] . ')', $others));
+                    }
+                }
+            }
+        }
+
         foreach ($records as $i => $r) {
-            $values = reportRowValues($r, $i + 1, $terms, ($answers[$r['ApplicationID']] ?? []) + ($profile_answers[$r['UserID']] ?? []));
+            $extra = ($answers[$r['ApplicationID']] ?? []) + ($profile_answers[$r['UserID']] ?? []) + ['multi_grant' => $other_grants_by_app[(int) $r['ApplicationID']] ?? 'None'];
+            $values = reportRowValues($r, $i + 1, $terms, $extra);
             $row = [];
             foreach ($columns as $c) $row[$c['key']] = $values[$c['key']] ?? '';
             $report['rows'][] = $row;
