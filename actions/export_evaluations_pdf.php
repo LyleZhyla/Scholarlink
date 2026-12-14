@@ -2,6 +2,7 @@
 session_start();
 require '../vendor/autoload.php';
 require '../includes/db_connect.php';
+require_once '../includes/colleges.php';
 
 use Dompdf\Dompdf;
 use Dompdf\Options;
@@ -13,11 +14,13 @@ if (!isset($_SESSION['logged_in']) || $_SESSION['role'] !== 'External_Admin') {
 
 $scholarship_id = $_GET['scholarship_id'] ?? '';
 $status         = $_GET['status'] ?? '';
+$f_program      = normalizeCollegeProgramFilter($pdo, (string) ($_GET['program'] ?? ''));
 
 // Build dynamic subtitle for the PDF header
 $active_filters = [];
 if (!empty($scholarship_id)) $active_filters[] = "Specific Scholarship";
 if (!empty($status)) $active_filters[] = "Status: " . htmlspecialchars($status);
+if ($f_program !== '') $active_filters[] = htmlspecialchars(collegeProgramFilterLabel($pdo, $f_program));
 
 $subtitle = empty($active_filters) ? "All Scored Applications" : "Filters: " . implode(' | ', $active_filters);
 
@@ -26,34 +29,38 @@ $options->set('isHtml5ParserEnabled', true);
 $dompdf = new Dompdf($options);
 
 try {
+    $where = ["sch.CreatedBy = :me"];
+    $params = [':me' => $_SESSION['user_id']];
+
+    if (!empty($scholarship_id)) {
+        $where[] = "a.ScholarshipID = :sid";
+        $params[':sid'] = $scholarship_id;
+    }
+    if (!empty($status)) {
+        $where[] = "a.Status = :status";
+        $params[':status'] = $status;
+    }
+    if ($f_program !== '') {
+        appendCollegeProgramSqlFilter($pdo, $f_program, 'u.ProgramID', 'u.Major', $where, $params, true, 'ep');
+    }
+
     $query = "
         SELECT 
             a.ApplicationID,
             u.StudentID_Num, 
             u.FirstName, 
             u.LastName, 
-            u.Major, 
+            COALESCE(p.ProgramName, u.Major) AS Major, 
             sch.Name AS ScholarshipName, 
             a.Status,
             a.TotalScore
         FROM application a
         JOIN users u ON a.UserID = u.UserID
+        LEFT JOIN program p ON u.ProgramID = p.ProgramID
         JOIN scholarship sch ON a.ScholarshipID = sch.ScholarshipID
-        WHERE sch.CreatedBy = :me
+        WHERE " . implode(' AND ', $where) . "
+        ORDER BY sch.Name ASC, a.TotalScore DESC
     ";
-
-    $params = ['me' => $_SESSION['user_id']];
-
-    if (!empty($scholarship_id)) {
-        $query .= " AND a.ScholarshipID = :sid";
-        $params['sid'] = $scholarship_id;
-    }
-    if (!empty($status)) {
-        $query .= " AND a.Status = :status";
-        $params['status'] = $status;
-    }
-
-    $query .= " ORDER BY sch.Name ASC, a.TotalScore DESC";
 
     $stmt = $pdo->prepare($query);
     $stmt->execute($params);

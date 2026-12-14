@@ -8,6 +8,7 @@ set_time_limit(0);
 
 session_start();
 require '../includes/db_connect.php';
+require_once '../includes/colleges.php';
 require '../vendor/autoload.php';
 
 use PhpOffice\PhpSpreadsheet\IOFactory;
@@ -25,6 +26,7 @@ $scholarship_id = $_POST['scholarship_id'] ?? 'all';
 $fields = $_POST['fields'] ?? []; 
 $custom_fields_check = $_POST['custom_fields_check'] ?? [];
 $period = $_POST['period'] ?? 'all';
+$f_program = normalizeCollegeProgramFilter($pdo, (string) ($_POST['program'] ?? ''));
 
 $templatePath = '../templates/annex1_tarlac_agricultural_university (6).xlsm'; 
 
@@ -85,6 +87,10 @@ if ($period === 'monthly') {
     $filters[] = "QUARTER(a.DateSubmitted) = QUARTER(CURRENT_DATE()) AND YEAR(a.DateSubmitted) = YEAR(CURRENT_DATE())";
 } elseif ($period === 'annual') {
     $filters[] = "YEAR(a.DateSubmitted) = YEAR(CURRENT_DATE())";
+}
+
+if ($f_program !== '') {
+    appendCollegeProgramSqlFilter($pdo, $f_program, 'u.ProgramID', 'u.Major', $filters, $params, true, 'ap');
 }
 
 $whereClause = implode(" AND ", $filters);

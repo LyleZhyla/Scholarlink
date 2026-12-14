@@ -16,6 +16,7 @@ if (!isset($_SESSION['logged_in']) || $_SESSION['role'] !== 'Internal_Admin') {
 }
 
 include '../includes/db_connect.php'; 
+require_once '../includes/colleges.php';
 include '../includes/header.php'; 
 include '../includes/internal_sidebar.php';
 
@@ -32,8 +33,7 @@ try {
     ");
     $total_funds = $total_funds_query->fetchColumn() ?? 0;
 
-    // 3. Fetch Data for Predictive Filters
-    $programs = $pdo->query("SELECT ProgramName FROM program ORDER BY ProgramName ASC")->fetchAll(PDO::FETCH_COLUMN);
+    // 3. Fetch Data for Filters
     $scholarships = $pdo->query("SELECT ScholarshipID, Name FROM scholarship ORDER BY Name ASC")->fetchAll(PDO::FETCH_ASSOC);
 
 } catch (PDOException $e) {
@@ -54,34 +54,31 @@ try {
             
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 lg:gap-6">
                 <div>
-                    <label class="block text-[14px] font-black text-slate-900 uppercase tracking-widest mb-2">🔍 Search Program</label>
-                    <input type="search" name="course" list="courseList" placeholder="Type to search e.g. Info..." autocomplete="off" class="w-full bg-slate-50 border border-slate-100 px-4 py-3.5 rounded-xl font-bold text-sm text-slate-700 outline-none focus:ring-2 focus:ring-blue-500/20 focus:bg-white transition-all shadow-inner">
-                    <datalist id="courseList">
-                        <?php foreach($programs as $p): ?>
-                            <option value="<?= htmlspecialchars($p) ?>">
-                        <?php endforeach; ?>
-                    </datalist>
+                    <label class="block text-[14px] font-black text-slate-900 uppercase tracking-widest mb-2">🏛️ College / Program</label>
+                    <select name="program" class="w-full bg-slate-50 border border-slate-100 px-4 py-3.5 rounded-xl font-bold text-sm text-slate-700 outline-none focus:ring-2 focus:ring-blue-500/20 focus:bg-white transition-all shadow-inner cursor-pointer">
+                        <?= renderCollegeProgramOptions($pdo, '', [], 'All Colleges & Programs') ?>
+                    </select>
                 </div>
 
                 <div>
-                    <label class="block text-[14px] font-black text-slate-900 uppercase tracking-widest mb-2">🔍 Search Scholarship</label>
-                    <input type="search" name="scholarship" list="scholarshipList" placeholder="Type to search scholarship name..." autocomplete="off" class="w-full bg-slate-50 border border-slate-100 px-4 py-3.5 rounded-xl font-bold text-sm text-slate-700 outline-none focus:ring-2 focus:ring-blue-500/20 focus:bg-white transition-all shadow-inner">
-                    <datalist id="scholarshipList">
+                    <label class="block text-[14px] font-black text-slate-900 uppercase tracking-widest mb-2">🎓 Scholarship</label>
+                    <select name="scholarship_id" class="w-full bg-slate-50 border border-slate-100 px-4 py-3.5 rounded-xl font-bold text-sm text-slate-700 outline-none focus:ring-2 focus:ring-blue-500/20 focus:bg-white transition-all shadow-inner cursor-pointer">
+                        <option value="">All Scholarships</option>
                         <?php foreach($scholarships as $s): ?>
-                            <option value="<?= htmlspecialchars($s['Name']) ?>">
+                            <option value="<?= (int) $s['ScholarshipID'] ?>"><?= htmlspecialchars($s['Name']) ?></option>
                         <?php endforeach; ?>
-                    </datalist>
+                    </select>
                 </div>
 
                 <div>
-                    <label class="block text-[14px] font-black text-slate-900 uppercase tracking-widest mb-2">🔍 Search Year Level</label>
-                    <input type="search" name="year_level" list="yearList" placeholder="e.g. 1st Year..." autocomplete="off" class="w-full bg-slate-50 border border-slate-100 px-4 py-3.5 rounded-xl font-bold text-sm text-slate-700 outline-none focus:ring-2 focus:ring-blue-500/20 focus:bg-white transition-all shadow-inner">
-                    <datalist id="yearList">
-                        <option value="1st Year">
-                        <option value="2nd Year">
-                        <option value="3rd Year">
-                        <option value="4th Year">
-                    </datalist>
+                    <label class="block text-[14px] font-black text-slate-900 uppercase tracking-widest mb-2">📅 Year Level</label>
+                    <select name="year_level" class="w-full bg-slate-50 border border-slate-100 px-4 py-3.5 rounded-xl font-bold text-sm text-slate-700 outline-none focus:ring-2 focus:ring-blue-500/20 focus:bg-white transition-all shadow-inner cursor-pointer">
+                        <option value="">All Year Levels</option>
+                        <option value="1st Year">1st Year</option>
+                        <option value="2nd Year">2nd Year</option>
+                        <option value="3rd Year">3rd Year</option>
+                        <option value="4th Year">4th Year</option>
+                    </select>
                 </div>
             </div>
         </div>

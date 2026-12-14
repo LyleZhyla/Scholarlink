@@ -28,6 +28,20 @@ function collegeShortLabel(string $code): string {
     return TAU_COLLEGES[$code] ?? 'Other Programs';
 }
 
+function collegeProgramFilterLabel(PDO $pdo, string $normalizedValue): string {
+    if ($normalizedValue === '') return '';
+    if (str_starts_with($normalizedValue, 'college:')) {
+        $code = substr($normalizedValue, 8);
+        return 'College: ' . (TAU_COLLEGES[$code] ?? $code);
+    }
+    if (str_starts_with($normalizedValue, 'program:')) {
+        $pid = (int) substr($normalizedValue, 8);
+        $all = allProgramsWithColleges($pdo);
+        return isset($all[$pid]) ? ('Program: ' . $all[$pid]['name']) : '';
+    }
+    return '';
+}
+
 function allProgramsWithColleges(PDO $pdo): array {
     static $cache = null;
     if ($cache !== null) return $cache;

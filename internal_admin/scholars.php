@@ -16,6 +16,7 @@ if (!isset($_SESSION['logged_in']) || $_SESSION['role'] !== 'Internal_Admin') {
 }
 
 include '../includes/db_connect.php'; 
+require_once '../includes/colleges.php';
 include '../includes/header.php'; 
 include '../includes/internal_sidebar.php';
 
@@ -235,6 +236,13 @@ try {
                         <option value="annual">This Year</option>
                     </select>
                 </div>
+
+                <div>
+                    <label class="block text-[11px] font-black text-slate-400 uppercase tracking-widest mb-2">College / Program</label>
+                    <select name="program" class="w-full bg-slate-50 border border-slate-200 px-4 py-4 rounded-xl font-bold text-sm text-slate-700 outline-none focus:ring-2 focus:ring-blue-500/20 focus:bg-white transition-all shadow-inner cursor-pointer">
+                        <?= renderCollegeProgramOptions($pdo, '', [], 'All Colleges & Programs') ?>
+                    </select>
+                </div>
             </div>
 
             <div class="mt-8 pt-6 border-t border-slate-100">
@@ -283,6 +291,12 @@ try {
                         <?php foreach($scholarships as $s): ?>
                             <option value="<?= htmlspecialchars($s['ScholarshipID']) ?>"><?= htmlspecialchars($s['Name']) ?></option>
                         <?php endforeach; ?>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-[11px] font-black text-slate-400 uppercase tracking-widest mb-2">College / Program</label>
+                    <select name="program" class="w-full bg-slate-50 border border-slate-200 px-4 py-4 rounded-xl font-bold text-sm text-slate-700 outline-none focus:ring-2 focus:ring-green-500/20 focus:bg-white transition-all shadow-inner cursor-pointer">
+                        <?= renderCollegeProgramOptions($pdo, '', [], 'All Colleges & Programs') ?>
                     </select>
                 </div>
             </div>

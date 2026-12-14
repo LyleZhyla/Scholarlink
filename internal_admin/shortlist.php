@@ -17,6 +17,7 @@ if (!isset($_SESSION['logged_in']) || $_SESSION['role'] !== 'Internal_Admin') {
 
 include '../includes/db_connect.php';
 require_once '../includes/application_authority.php';
+require_once '../includes/colleges.php';
 include '../includes/header.php';
 include '../includes/internal_sidebar.php';
 
@@ -287,6 +288,14 @@ try {
                         <option value="quarterly">Quarterly</option>
                         <option value="semestral">Semestral</option>
                         <option value="annual">Annual</option>
+                    </select>
+                </div>
+
+                <!-- COLLEGE / PROGRAM -->
+                <div>
+                    <label class="block text-[11px] font-black text-slate-400 uppercase tracking-widest mb-2">College / Program</label>
+                    <select name="program" class="w-full bg-slate-50 border border-slate-200 px-4 py-4 rounded-xl font-bold text-sm text-slate-700 outline-none focus:ring-2 focus:ring-blue-500/20 focus:bg-white transition-all shadow-inner cursor-pointer">
+                        <?= renderCollegeProgramOptions($pdo, '', [], 'All Colleges & Programs') ?>
                     </select>
                 </div>
 

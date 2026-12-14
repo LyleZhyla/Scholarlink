@@ -17,6 +17,7 @@ if (!isset($_SESSION['logged_in']) || $_SESSION['role'] !== 'External_Admin') {
 
 
 include '../includes/db_connect.php'; 
+require_once '../includes/colleges.php';
 include '../includes/header.php'; 
 include '../includes/external_sidebar.php'; 
 
@@ -54,10 +55,10 @@ try {
         <div class="bg-white p-6 lg:p-8 rounded-[1.5rem] lg:rounded-[2rem] border border-slate-200 shadow-sm mb-8 lg:mb-10">
             <h3 class="text-s font-black text-black uppercase tracking-widest mb-4 lg:mb-6">Report Filters</h3>
             
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 lg:gap-6">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 lg:gap-6">
                 <div>
                     <label class="block text-[14px] font-black text-black uppercase tracking-widest mb-2">Target Scholarship</label>
-                    <select name="scholarship_id" class="w-full bg-slate-50 border border-slate-100 px-4 py-3 rounded-xl font-bold text-s text-black outline-none focus:ring-2 focus:ring-blue-500/20 transition-all">
+                    <select name="scholarship_id" id="extReportScholarship" class="w-full bg-slate-50 border border-slate-100 px-4 py-3 rounded-xl font-bold text-s text-black outline-none focus:ring-2 focus:ring-blue-500/20 transition-all">
                         <option value="">All Scholarships</option>
                         <?php foreach($scholarships as $s): ?>
                             <option value="<?= $s['ScholarshipID'] ?>"><?= htmlspecialchars($s['Name']) ?></option>
@@ -67,12 +68,19 @@ try {
 
                 <div>
                     <label class="block text-[14px] font-black text-black uppercase tracking-widest mb-2">Application Status</label>
-                    <select name="status" class="w-full bg-slate-50 border border-slate-100 px-4 py-3 rounded-xl font-bold text-s text-black outline-none focus:ring-2 focus:ring-blue-500/20 transition-all">
+                    <select name="status" id="extReportStatus" class="w-full bg-slate-50 border border-slate-100 px-4 py-3 rounded-xl font-bold text-s text-black outline-none focus:ring-2 focus:ring-blue-500/20 transition-all">
                         <option value="">All Statuses</option>
                         <option value="Under Review">Under Review (Pending Score)</option>
                         <option value="Shortlisted">Shortlisted (Scored)</option>
                         <option value="Approved">Approved (Finalized)</option>
                         <option value="Rejected">Rejected</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-[14px] font-black text-black uppercase tracking-widest mb-2">College / Program</label>
+                    <select name="program" id="extReportProgram" class="w-full bg-slate-50 border border-slate-100 px-4 py-3 rounded-xl font-bold text-s text-black outline-none focus:ring-2 focus:ring-blue-500/20 transition-all cursor-pointer">
+                        <?= renderCollegeProgramOptions($pdo, '', [], 'All Colleges & Programs') ?>
                     </select>
                 </div>
             </div>
@@ -130,8 +138,9 @@ try {
             
             <form action="../actions/export_annex1_excel.php" method="POST" class="p-6 lg:p-8">
                 <!-- Hidden inputs to pass the current filters -->
-                <input type="hidden" name="scholarship_id" value="<?= htmlspecialchars($_GET['scholarship_id'] ?? '') ?>">
-                <input type="hidden" name="status" value="<?= htmlspecialchars($_GET['status'] ?? '') ?>">
+                <input type="hidden" name="scholarship_id" id="extModalScholarship" value="<?= htmlspecialchars($_GET['scholarship_id'] ?? '') ?>">
+                <input type="hidden" name="status" id="extModalStatus" value="<?= htmlspecialchars($_GET['status'] ?? '') ?>">
+                <input type="hidden" name="program" id="extModalProgram" value="<?= htmlspecialchars($_GET['program'] ?? '') ?>">
 
                 <div class="space-y-3 mb-8">
                     <!-- CHECKBOXES PARA SA TABLES -->
@@ -166,6 +175,12 @@ try {
 
     <script>
         function openExportModal() {
+            const s = document.getElementById('extReportScholarship');
+            const st = document.getElementById('extReportStatus');
+            const p = document.getElementById('extReportProgram');
+            if (s) document.getElementById('extModalScholarship').value = s.value;
+            if (st) document.getElementById('extModalStatus').value = st.value;
+            if (p) document.getElementById('extModalProgram').value = p.value;
             document.getElementById('exportModal').classList.remove('hidden');
             document.getElementById('exportModal').classList.add('flex');
         }

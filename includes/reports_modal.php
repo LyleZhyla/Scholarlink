@@ -34,7 +34,7 @@ if ($rm_scope) {
         <div class="px-6 lg:px-8 py-5 border-b border-slate-100 bg-slate-50 flex items-center justify-between gap-4">
             <div>
                 <h3 class="text-xl font-black text-slate-900 uppercase tracking-tight">📑 System Reports</h3>
-                <p class="text-xs font-bold text-slate-500 mt-0.5">By academic year, semester, sex, citizenship, region and municipality · Preview, PDF or Excel</p>
+                <p class="text-xs font-bold text-slate-500 mt-0.5">By academic year, semester, college/program, sex, citizenship, region and municipality · Preview, PDF or Excel</p>
             </div>
             <button type="button" onclick="closeReportsModal()" class="w-10 h-10 bg-white border border-slate-200 text-slate-500 rounded-full flex items-center justify-center hover:bg-red-50 hover:text-red-500 font-black text-xl">&times;</button>
         </div>
@@ -75,9 +75,10 @@ if ($rm_scope) {
                 <p id="rmStatusHint" class="hidden text-[11px] font-bold text-slate-400 mt-1.5">Scholar lists only include approved applicants. Pick another status to list those applicants instead.</p>
             </div>
 
-            <div id="rmPeople" class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
+            <div id="rmPeople" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <div><label class="<?= $rm_label ?>">Academic Year</label><select name="ay" class="<?= $rm_input ?>"><option value="">All years</option><?php foreach ($rm_options['years'] as $y): ?><option value="<?= $y ?>">AY <?= $y ?></option><?php endforeach; ?></select></div>
                 <div><label class="<?= $rm_label ?>">Semester</label><select name="semester" class="<?= $rm_input ?>"><option value="">All semesters</option><?php foreach ($rm_options['semesters'] as $s): ?><option value="<?= $s ?>"><?= $s ?></option><?php endforeach; ?></select></div>
+                <div class="sm:col-span-2"><label class="<?= $rm_label ?>">College / Program</label><select name="program" class="<?= $rm_input ?>"><?= renderCollegeProgramOptions($pdo, '', [], 'All Colleges & Programs') ?></select></div>
                 <div><label class="<?= $rm_label ?>">Sex</label><select name="gender" class="<?= $rm_input ?>"><option value="">All</option><?php foreach ($rm_options['genders'] as $g): ?><option value="<?= htmlspecialchars($g) ?>"><?= htmlspecialchars($g) ?></option><?php endforeach; ?></select></div>
                 <div><label class="<?= $rm_label ?>">Citizenship</label><select name="citizenship" class="<?= $rm_input ?>"><option value="">All</option><?php foreach ($rm_options['citizenships'] as $c): ?><option value="<?= htmlspecialchars($c) ?>"><?= htmlspecialchars($c) ?></option><?php endforeach; ?></select></div>
                 <div><label class="<?= $rm_label ?>">Region</label><select name="region" class="<?= $rm_input ?>"><option value="">All regions</option><?php foreach ($rm_options['regions'] as $r): ?><option value="<?= htmlspecialchars($r) ?>"><?= htmlspecialchars($r) ?></option><?php endforeach; ?></select></div>

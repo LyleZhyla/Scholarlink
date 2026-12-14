@@ -486,6 +486,12 @@ if ($applications) {
                     </select>
                 </div>
                 <div>
+                    <label class="block text-[11px] font-black text-slate-400 uppercase tracking-widest mb-2">College / Program</label>
+                    <select name="program" class="w-full bg-slate-50 border border-slate-200 px-4 py-4 rounded-xl font-bold text-sm text-slate-700 outline-none focus:ring-2 focus:ring-green-500/20">
+                        <?= renderCollegeProgramOptions($pdo, '', [], 'All Colleges & Programs') ?>
+                    </select>
+                </div>
+                <div>
                     <label class="block text-[11px] font-black text-slate-400 uppercase tracking-widest mb-3">Data to Include in Excel</label>
                     <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200 h-48 overflow-y-auto">
                         <?php

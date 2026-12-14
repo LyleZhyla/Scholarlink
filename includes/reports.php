@@ -6,6 +6,7 @@
 // actions/export_report.php (Excel / PDF).
 
 require_once __DIR__ . '/application_authority.php';
+require_once __DIR__ . '/colleges.php';
 
 if (!function_exists('runReport')) {
 
@@ -29,7 +30,7 @@ if (!function_exists('runReport')) {
         'no' => 'No.', 'student_id' => 'Student ID No.', 'full_name' => 'Full Name (Last, First Middle)',
         'last_name' => 'Last Name', 'first_name' => 'First Name', 'middle_name' => 'Middle Name', 'ext_name' => 'Ext. Name',
         'sex' => 'Sex', 'birthdate' => 'Date of Birth', 'age' => 'Age', 'citizenship' => 'Citizenship',
-        'program' => 'Degree Program', 'year_level' => 'Year Level', 'gwa' => 'GWA',
+        'college' => 'College', 'program' => 'Degree Program', 'year_level' => 'Year Level', 'gwa' => 'GWA',
         'street' => 'Street / Barangay', 'municipality' => 'City / Municipality', 'province' => 'Province', 'region' => 'Region',
         'zip' => 'ZIP Code', 'address' => 'Complete Address', 'contact' => 'Contact No.', 'email' => 'Email Address',
         'father' => "Father's Name", 'father_last' => "Father's Last Name", 'father_first' => "Father's First Name", 'father_middle' => "Father's Middle Name",
@@ -48,7 +49,7 @@ if (!function_exists('runReport')) {
         'Personal Information'      => ['no', 'student_id', 'full_name', 'last_name', 'first_name', 'middle_name', 'ext_name', 'sex', 'birthdate', 'age', 'citizenship'],
         'Identification Numbers'    => ['lrn', 'philsys', 'fourps'],
         'Contact & Address'         => ['contact', 'email', 'street', 'municipality', 'province', 'region', 'zip', 'address'],
-        'Academic Information'      => ['program', 'year_level', 'gwa', 'units'],
+        'Academic Information'      => ['college', 'program', 'year_level', 'gwa', 'units'],
         'Family Background'         => ['father', 'father_last', 'father_first', 'father_middle', 'mother', 'mother_last', 'mother_first', 'mother_middle'],
         'Special Status'            => ['disability', 'indigenous', 'solo_parent', 'first_gen'],
         'Scholarship & Application' => ['scholarship', 'sponsor', 'category', 'type', 'award', 'frequency', 'status', 'date_applied', 'academic_year', 'semester', 'score'],
@@ -70,7 +71,7 @@ if (!function_exists('runReport')) {
     ]);
 
     // Breakdowns shown under every student-based report
-    define('REPORT_SUMMARY_DIMENSIONS', ['sex' => 'Sex', 'citizenship' => 'Citizenship', 'region' => 'Region', 'municipality' => 'City / Municipality']);
+    define('REPORT_SUMMARY_DIMENSIONS', ['college' => 'College', 'sex' => 'Sex', 'citizenship' => 'Citizenship', 'region' => 'Region', 'municipality' => 'City / Municipality']);
 
     // ---------- Terms: "1st Semester AY 2026-2027" -> AY 2026-2027, 1st Semester ----------
     function parseTermName(string $name): array {
@@ -216,8 +217,11 @@ if (!function_exists('runReport')) {
 
         $terms = reportTerms($pdo);
         $term_ids = reportTermIds($terms, (string) ($f['ay'] ?? ''), (string) ($f['semester'] ?? ''));
+        $f_program = normalizeCollegeProgramFilter($pdo, (string) ($f['program'] ?? ''));
         $filter_labels = array_filter([
-            ($f['ay'] ?? '') !== '' ? 'AY ' . $f['ay'] : '', $f['semester'] ?? '', $f['gender'] ?? '',
+            ($f['ay'] ?? '') !== '' ? 'AY ' . $f['ay'] : '', $f['semester'] ?? '',
+            $f_program !== '' ? collegeProgramFilterLabel($pdo, $f_program) : '',
+            $f['gender'] ?? '',
             ($f['citizenship'] ?? '') !== '' ? 'Citizenship: ' . $f['citizenship'] : '',
             ($f['region'] ?? '') !== '' ? 'Region: ' . $f['region'] : '',
             ($f['municipality'] ?? '') !== '' ? 'Municipality: ' . $f['municipality'] : '',
@@ -251,6 +255,9 @@ if (!function_exists('runReport')) {
         }
         foreach (['gender' => 'u.Gender', 'citizenship' => 'u.Citizenship', 'region' => 'u.Region', 'municipality' => 'u.CityMunicipality'] as $key => $col) {
             if (($f[$key] ?? '') !== '') { $where[] = "TRIM($col) = ?"; $params[] = $f[$key]; }
+        }
+        if ($f_program !== '') {
+            appendCollegeProgramSqlFilter($pdo, $f_program, 'u.ProgramID', 'u.Major', $where, $params, false);
         }
 
         $stmt = $pdo->prepare("
@@ -355,12 +362,15 @@ if (!function_exists('runReport')) {
         if (!empty($r['DateOfBirth'])) $age = (new DateTime($r['DateOfBirth']))->diff(new DateTime('today'))->y;
         $full = trim(mb_strtoupper((string) $r['LastName']) . ', ' . trim($r['FirstName'] . ' ' . ($r['MiddleName'] ?? '') . ' ' . ($r['ExtName'] ?? '')));
         $gwa = $r['AppGPA'] !== null ? $r['AppGPA'] : $r['GPA'];
+        $prog_label = $r['ProgramName'] ?: $r['Major'];
+        $college_code = collegeCodeForProgram((string) $prog_label);
+        $college_label = $college_code !== 'OTHER' ? $college_code : '';
         return $answers + [
             'no' => $no, 'student_id' => $r['StudentID_Num'], 'full_name' => $full,
             'last_name' => $r['LastName'], 'first_name' => $r['FirstName'], 'middle_name' => $r['MiddleName'], 'ext_name' => $r['ExtName'],
             'sex' => $r['Gender'] === 'Not Specified' ? '' : $r['Gender'],
             'birthdate' => $r['DateOfBirth'] ? date('m/d/Y', strtotime($r['DateOfBirth'])) : '', 'age' => $age,
-            'citizenship' => $r['Citizenship'], 'program' => $r['ProgramName'] ?: $r['Major'], 'year_level' => $r['YearLevel'],
+            'citizenship' => $r['Citizenship'], 'college' => $college_label, 'program' => $prog_label, 'year_level' => $r['YearLevel'],
             'gwa' => $gwa !== null && $gwa !== '' ? number_format((float) $gwa, 2) : '',
             'street' => $r['StreetBarangay'], 'municipality' => trim((string) $r['CityMunicipality']), 'province' => $r['Province'],
             'region' => trim((string) $r['Region']), 'zip' => $r['ZipCode'],

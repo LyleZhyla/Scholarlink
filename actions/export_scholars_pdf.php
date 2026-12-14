@@ -2,6 +2,7 @@
 session_start();
 require '../vendor/autoload.php';
 require '../includes/db_connect.php';
+require_once '../includes/colleges.php';
 
 use Dompdf\Dompdf;
 use Dompdf\Options;
@@ -12,15 +13,20 @@ if (!isset($_SESSION['logged_in']) || $_SESSION['role'] !== 'Internal_Admin') {
 }
 
 // --- 1. CAPTURE DYNAMIC FILTERS ---
-$search         = $_GET['search'] ?? '';
-$scholarship_id = $_GET['scholarship_id'] ?? '';
-$course         = $_GET['course'] ?? '';
+$search         = trim((string) ($_GET['search'] ?? ''));
+$scholarship_id = trim((string) ($_GET['scholarship_id'] ?? ''));
+$scholarship_nm = trim((string) ($_GET['scholarship'] ?? ''));
+$course         = trim((string) ($_GET['course'] ?? ''));
+$year_level     = trim((string) ($_GET['year_level'] ?? ''));
+$f_program      = normalizeCollegeProgramFilter($pdo, (string) ($_GET['program'] ?? ''));
 
 // Build dynamic subtitle for the PDF header to show what filters are active
 $active_filters = [];
-if (!empty($search)) $active_filters[] = "Search: '" . htmlspecialchars($search) . "'";
-if (!empty($course)) $active_filters[] = "Program: " . htmlspecialchars($course);
-if (!empty($scholarship_id)) $active_filters[] = "Specific Scholarship Filter Applied";
+if ($search !== '') $active_filters[] = "Search: '" . htmlspecialchars($search) . "'";
+if ($f_program !== '') $active_filters[] = htmlspecialchars(collegeProgramFilterLabel($pdo, $f_program));
+elseif ($course !== '') $active_filters[] = "Program: " . htmlspecialchars($course);
+if ($scholarship_id !== '' || $scholarship_nm !== '') $active_filters[] = "Specific Scholarship Filter Applied";
+if ($year_level !== '') $active_filters[] = "Year Level: " . htmlspecialchars($year_level);
 
 $subtitle = empty($active_filters) ? "Complete Roster of Approved Scholars" : "Filters: " . implode(' | ', $active_filters);
 
@@ -31,36 +37,46 @@ $dompdf = new Dompdf($options);
 
 try {
     // --- 3. BUILD THE DYNAMIC SQL QUERY (Matches scholars.php logic) ---
+    $where = ["a.Status = 'Approved'"];
+    $params = [];
+
+    if ($search !== '') {
+        $where[] = "(u.FirstName LIKE :search OR u.LastName LIKE :search OR u.StudentID_Num LIKE :search)";
+        $params[':search'] = "%$search%";
+    }
+    if ($scholarship_id !== '') {
+        $where[] = "a.ScholarshipID = :sid";
+        $params[':sid'] = $scholarship_id;
+    } elseif ($scholarship_nm !== '') {
+        $where[] = "sch.Name = :sname";
+        $params[':sname'] = $scholarship_nm;
+    }
+    if ($f_program !== '') {
+        appendCollegeProgramSqlFilter($pdo, $f_program, 'u.ProgramID', 'u.Major', $where, $params, true, 'sp');
+    } elseif ($course !== '') {
+        $where[] = "(p.ProgramName = :course OR u.Major = :course)";
+        $params[':course'] = $course;
+    }
+    if ($year_level !== '') {
+        $where[] = "u.YearLevel = :ylevel";
+        $params[':ylevel'] = $year_level;
+    }
+
     $query = "
         SELECT 
             u.StudentID_Num, 
             u.FirstName, 
             u.LastName, 
-            u.Major, 
+            COALESCE(p.ProgramName, u.Major) AS Major, 
             sch.Name AS ScholarshipName, 
             sch.AwardAmount
         FROM application a
         JOIN users u ON a.UserID = u.UserID
+        LEFT JOIN program p ON u.ProgramID = p.ProgramID
         JOIN scholarship sch ON a.ScholarshipID = sch.ScholarshipID
-        WHERE a.Status = 'Approved'
+        WHERE " . implode(' AND ', $where) . "
+        ORDER BY u.LastName ASC
     ";
-    
-    $params = [];
-
-    if (!empty($search)) {
-        $query .= " AND (u.FirstName LIKE :search OR u.LastName LIKE :search OR u.StudentID_Num LIKE :search)";
-        $params['search'] = "%$search%";
-    }
-    if (!empty($scholarship_id)) {
-        $query .= " AND a.ScholarshipID = :sid";
-        $params['sid'] = $scholarship_id;
-    }
-    if (!empty($course)) {
-        $query .= " AND u.Major = :course";
-        $params['course'] = $course;
-    }
-
-    $query .= " ORDER BY u.LastName ASC";
 
     $stmt = $pdo->prepare($query);
     $stmt->execute($params);
