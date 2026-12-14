@@ -34,6 +34,8 @@ includes/auto_backup_*.sql
 db_stats.php
 /dashboard/
 /webalizer/
+/img/
+/favicon.ico
 /applications.html
 /bitnami.css
 .vscode/

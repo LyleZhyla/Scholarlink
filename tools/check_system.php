@@ -54,7 +54,8 @@ function http(string $url, ?string $session = null, ?array $post = null): array 
 function csrfTokenFor(string $session): string {
     static $tokens = [];
     if (!isset($tokens[$session])) {
-        $page = http($GLOBALS['base'] . '/index.php', $session);   // index.php starts the session, so it carries the token
+        $target = $GLOBALS['pages_base'] ?? $GLOBALS['base'];
+        $page = http($target . '/index.php', $session);   // index.php starts the session, so it carries the token
         $tokens[$session] = preg_match('/name="csrf-token" content="([a-f0-9]+)"/', $page['body'], $m) ? $m[1] : '';
     }
     return $tokens[$session];
@@ -74,6 +75,10 @@ function pageProblems(array $r): array {
 // ---------- Temporary sign-in sessions (deleted at the end) ----------
 $session_dir = ini_get('session.save_path') ?: (is_dir('C:\xampp\tmp') ? 'C:\xampp\tmp' : sys_get_temp_dir());
 $made_sessions = [];
+$pages_base = $base;
+$local_server_proc = null;
+$local_session_dir = null;
+
 function makeSession(string $role, int $user_id): string {
     global $session_dir, $made_sessions;
     $id = 'hc' . bin2hex(random_bytes(12));
@@ -84,13 +89,63 @@ function makeSession(string $role, int $user_id): string {
     $path = rtrim($session_dir, '/\\') . DIRECTORY_SEPARATOR . "sess_$id";
     file_put_contents($path, $encoded);
     @chmod($path, 0666);   // allow Apache worker (daemon/www-data) to read+write temporary test session on Linux
-    $made_sessions[] = $id;
+    $made_sessions[] = $path;
     return $id;
 }
 
+// On Linux LAMPP/Apache, PHP refuses session files created by a different UID in a world-writable temp folder.
+// When detected, spin up a temporary same-UID built-in PHP server for authenticated page/report checks (Apache still
+// handles all Section 4 security/.htaccess checks).
+function startLocalCheckServer(string $root): ?array {
+    $sock = @stream_socket_server('tcp://127.0.0.1:0', $errno, $errstr);
+    if (!$sock) return null;
+    $addr = stream_socket_get_name($sock, false);
+    fclose($sock);
+    $port = (int) substr((string) $addr, strrpos((string) $addr, ':') + 1);
+    if ($port <= 0) return null;
+
+    $sessDir = rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR . 'scholarlink_hc_' . getmypid() . '_' . bin2hex(random_bytes(4));
+    if (!@mkdir($sessDir, 0700, true)) return null;
+
+    $cmd = escapeshellarg(PHP_BINARY)
+        . ' -d ' . escapeshellarg('session.save_path=' . $sessDir)
+        . ' -S ' . escapeshellarg("127.0.0.1:$port")
+        . ' -t ' . escapeshellarg($root);
+    $spec = [0 => ['pipe', 'r'], 1 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'w'], 2 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'w']];
+    $proc = @proc_open($cmd, $spec, $pipes);
+    if (!is_resource($proc)) {
+        @rmdir($sessDir);
+        return null;
+    }
+    fclose($pipes[0]);
+
+    $url = "http://127.0.0.1:$port";
+    $deadline = microtime(true) + 5.0;
+    while (microtime(true) < $deadline) {
+        $fp = @fsockopen('127.0.0.1', $port, $e1, $e2, 0.2);
+        if ($fp) {
+            fclose($fp);
+            return ['proc' => $proc, 'url' => $url, 'sess_dir' => $sessDir];
+        }
+        usleep(50000);
+    }
+    @proc_terminate($proc);
+    @proc_close($proc);
+    @rmdir($sessDir);
+    return null;
+}
+
 $audit_start = (int) $pdo->query("SELECT COALESCE(MAX(AuditID), 0) FROM audit_log")->fetchColumn();
-register_shutdown_function(function () use (&$made_sessions, $session_dir, $pdo, $audit_start) {
-    foreach ($made_sessions as $id) @unlink(rtrim($session_dir, '/\\') . DIRECTORY_SEPARATOR . "sess_$id");
+register_shutdown_function(function () use (&$made_sessions, &$local_server_proc, &$local_session_dir, $pdo, $audit_start) {
+    foreach ($made_sessions as $path) @unlink($path);
+    if (is_resource($local_server_proc)) {
+        @proc_terminate($local_server_proc);
+        @proc_close($local_server_proc);
+    }
+    if ($local_session_dir && is_dir($local_session_dir)) {
+        foreach (glob($local_session_dir . DIRECTORY_SEPARATOR . '*') ?: [] as $f) @unlink($f);
+        @rmdir($local_session_dir);
+    }
     // Entries written while the check browsed (keeping any demo-data bookkeeping)
     try {
         $keep = $pdo->query("SHOW TABLES LIKE 'demo_data_rows'")->fetchColumn() ? ' AND AuditID NOT IN (SELECT RowID FROM demo_data_rows)' : '';
@@ -230,7 +285,7 @@ if ($r['code'] === 0) {
     goto summary;
 }
 foreach (['.env' => 'API keys', 'scholarlink_db.sql' => 'database dump', 'composer.json' => 'tool settings', 'includes/db_connect.php' => 'internal code',
-          'tools/check_system.php' => 'command-line tools', 'migrations/' => 'migrations', 'uploads/' => 'folder listing of student documents'] as $path => $what) {
+          'actions/crud/users.php' => 'internal CRUD handlers', 'tools/check_system.php' => 'command-line tools', 'migrations/' => 'migrations', 'uploads/' => 'folder listing of student documents'] as $path => $what) {
     $code = http("$base/$path")['code'];
     // 401 = the uploads gatekeeper asking for a sign-in, which is also a refusal
     check(in_array($code, [401, 403, 404], true), "$path is blocked ($code)", "$path can be opened from the web (HTTP $code) — exposes $what. Is .htaccess allowed (AllowOverride All)?");
@@ -270,6 +325,24 @@ $portals = [
     'External_Admin' => ['external_admin', $external, ['scholarship' => $external_sch]],
     'Super_Admin'    => ['super_admin', $super, ['scholarship' => $any_sch]],
 ];
+
+// Verify whether the web server accepts CLI-created session files; on Linux LAMPP where Apache runs as daemon,
+// PHP refuses session files owned by a different UID, so fall back to an isolated local same-UID PHP server.
+if ($super && PHP_OS_FAMILY !== 'Windows') {
+    $probe_sid = makeSession('Super_Admin', (int) $super);
+    $probe = http("$base/super_admin/dashboard.php", $probe_sid);
+    if ($probe['code'] === 302 && preg_match('#login\.php#', $probe['location'])) {
+        $srv = startLocalCheckServer($root);
+        if ($srv) {
+            $local_server_proc = $srv['proc'];
+            $local_session_dir = $srv['sess_dir'];
+            $session_dir = $srv['sess_dir'];
+            $pages_base = $srv['url'];
+            pass("Linux session UID isolation detected — running authenticated page/report checks via local same-UID PHP server");
+        }
+    }
+}
+
 $sessions = [];
 foreach ($portals as $role => [$dir, $uid, $ids]) {
     if (!$uid) { warn("No $role account to test with"); continue; }
@@ -282,7 +355,7 @@ foreach ($portals as $role => [$dir, $uid, $ids]) {
         if (in_array($page, ['form_builder.php', 'award_notice.php'], true)) $q = '?id=' . $ids['scholarship'];
         if (in_array($page, ['view_application.php', 'edit_application.php'], true)) $q = '?id=' . $ids['application'];
         if ($page === 'apply_form.php') $q = '?id=' . $ids['scholarship'] . '&scholarship_id=' . $ids['scholarship'];
-        $r = http("$base/$dir/$page$q", $sid);
+        $r = http("$pages_base/$dir/$page$q", $sid);
         $issues = pageProblems($r);
         // Redirects that are the page doing its job (e.g. nothing to edit, audit log already unlocked)
         $expected_redirect = $r['code'] === 302 && !preg_match('#login\.php#', $r['location']);
@@ -306,20 +379,20 @@ if (!$admin_sid) {
     fail('No admin account to test reports with');
 } else {
     foreach (['scholars' => 'All scholars', 'applicants' => 'All applicants', 'scholars_per_scholarship' => 'Scholars per scholarship', 'scholarships' => 'Scholarships available'] as $type => $label) {
-        $r = http("$base/actions/export_report.php?type=$type&format=html", $admin_sid);
+        $r = http("$pages_base/actions/export_report.php?type=$type&format=html", $admin_sid);
         preg_match_all('#<table class="data">(.*?)</table>#s', $r['body'], $t);
         $rows = array_sum(array_map(fn($tb) => max(0, substr_count($tb, '<tr') - 1), $t[1]));
         $issues = pageProblems($r);
         ($r['code'] === 200 && !$issues) ? pass("$label: preview has $rows row(s)") : fail("$label preview: HTTP {$r['code']} " . implode('; ', $issues));
     }
-    $pdf = http("$base/actions/export_report.php?type=scholars_per_scholarship&format=pdf", $admin_sid);
+    $pdf = http("$pages_base/actions/export_report.php?type=scholars_per_scholarship&format=pdf", $admin_sid);
     check($pdf['code'] === 200 && str_starts_with($pdf['body'], '%PDF'), 'PDF export works (' . round(strlen($pdf['body']) / 1024) . ' KB)', "PDF export failed (HTTP {$pdf['code']})");
-    $xlsx = http("$base/actions/export_report.php?type=applicants&format=xlsx&download=1", $admin_sid);
+    $xlsx = http("$pages_base/actions/export_report.php?type=applicants&format=xlsx&download=1", $admin_sid);
     check($xlsx['code'] === 200 && str_starts_with($xlsx['body'], 'PK'), 'Excel export works (' . round(strlen($xlsx['body']) / 1024) . ' KB)', "Excel export failed (HTTP {$xlsx['code']})");
-    $annex = http("$base/actions/export_annex1_excel.php", $admin_sid, ['status' => 'Approved', 'scholarship_id' => 'all', 'period' => 'all']);
+    $annex = http("$pages_base/actions/export_annex1_excel.php", $admin_sid, ['status' => 'Approved', 'scholarship_id' => 'all', 'period' => 'all']);
     check($annex['code'] === 200 && str_starts_with($annex['body'], 'PK'), 'CHED Annex 1 export (all Tulong Dunong / TES) works', "CHED Annex 1 export failed (HTTP {$annex['code']})");
     $notice_sch = $pick("SELECT ScholarshipID FROM scholarship ORDER BY ScholarshipID LIMIT 1");
-    $notice = http("$base/actions/award_notice_pdf.php?scholarship_id=$notice_sch", $sessions['Super_Admin'] ?? $admin_sid);
+    $notice = http("$pages_base/actions/award_notice_pdf.php?scholarship_id=$notice_sch", $sessions['Super_Admin'] ?? $admin_sid);
     check($notice['code'] === 200 && str_starts_with($notice['body'], '%PDF'), 'Approval Notice PDF works', "Approval Notice PDF failed (HTTP {$notice['code']})");
 }
 
