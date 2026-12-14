@@ -71,7 +71,7 @@ if (!function_exists('runReport')) {
     ]);
 
     // Breakdowns shown under every student-based report
-    define('REPORT_SUMMARY_DIMENSIONS', ['college' => 'College', 'sex' => 'Sex', 'citizenship' => 'Citizenship', 'region' => 'Region', 'municipality' => 'City / Municipality']);
+    define('REPORT_SUMMARY_DIMENSIONS', ['college' => 'College', 'program' => 'Program', 'sex' => 'Sex', 'citizenship' => 'Citizenship', 'region' => 'Region', 'municipality' => 'City / Municipality']);
 
     // ---------- Terms: "1st Semester AY 2026-2027" -> AY 2026-2027, 1st Semester ----------
     function parseTermName(string $name): array {
