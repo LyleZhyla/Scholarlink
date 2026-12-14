@@ -18,8 +18,8 @@ $workflowStages = $stageStmt->fetchAll(PDO::FETCH_ASSOC);
       <a href="workflow_tasks.php" class="px-5 py-3 rounded-xl bg-slate-900 text-white text-xs font-black uppercase tracking-widest hover:bg-blue-700">Open review tasks</a>
     </header>
 
-    <?php if (isset($_SESSION['success'])): ?><div class="mb-5 p-4 rounded-xl bg-green-50 border border-green-200 text-green-800 font-bold"><?= htmlspecialchars($_SESSION['success']); unset($_SESSION['success']); ?></div><?php endif; ?>
-    <?php if (isset($_SESSION['error'])): ?><div class="mb-5 p-4 rounded-xl bg-red-50 border border-red-200 text-red-800 font-bold"><?= htmlspecialchars($_SESSION['error']); unset($_SESSION['error']); ?></div><?php endif; ?>
+    <?php if (isset($_SESSION['success'])): ?><div class="mb-5 p-4 rounded-xl bg-green-50 border border-green-200 text-green-800 font-bold"><?= flashHtml($_SESSION['success']); unset($_SESSION['success']); ?></div><?php endif; ?>
+    <?php if (isset($_SESSION['error'])): ?><div class="mb-5 p-4 rounded-xl bg-red-50 border border-red-200 text-red-800 font-bold"><?= flashHtml($_SESSION['error']); unset($_SESSION['error']); ?></div><?php endif; ?>
 
     <div class="mb-6 p-5 rounded-2xl bg-blue-50 border border-blue-200 text-sm text-blue-900">
       <strong>Version-safe:</strong> edits apply to applications submitted after you save. Applications already under review retain their original stages, reviewer assignments, comments, and completion history.

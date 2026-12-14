@@ -69,7 +69,7 @@ $applications = $stmt->fetchAll(PDO::FETCH_ASSOC);
     @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 </style>
 
-<main class="flex-1 bg-slate-50 min-h-screen pt-20 lg:pt-10 lg:ml-64 p-5 sm:p-6 lg:p-10 transition-all duration-300">
+<main class="flex-1 bg-slate-50 min-h-screen pt-20 lg:pt-10 lg:ml-72 p-5 sm:p-6 lg:p-10 transition-all duration-300">
     <div class="max-w-7xl mx-auto">
         
         <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 mb-8">
@@ -146,6 +146,16 @@ $applications = $stmt->fetchAll(PDO::FETCH_ASSOC);
                             <option value="<?= htmlspecialchars($c['Major']) ?>"></option>
                         <?php endforeach; ?>
                     </datalist>
+                </div>
+
+                <div class="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 shrink-0">
+                    <span class="text-[11px] font-black text-slate-500 uppercase tracking-widest">Show:</span>
+                    <select id="itemsPerPage" onchange="changeItemsPerPage()" class="bg-transparent text-sm font-bold text-slate-800 outline-none cursor-pointer py-1">
+                        <option value="5">5</option>
+                        <option value="10" selected>10</option>
+                        <option value="20">20</option>
+                        <option value="999999">All</option>
+                    </select>
                 </div>
 
                 <button type="button" onclick="clearFilters()" class="w-full lg:w-auto shrink-0 bg-slate-900 text-white px-6 py-3.5 rounded-xl font-black text-[12px] uppercase tracking-widest hover:bg-slate-800 transition-all shadow-sm active:scale-95">
@@ -290,7 +300,10 @@ $applications = $stmt->fetchAll(PDO::FETCH_ASSOC);
             <?php endforeach; ?>
         </div>
         
-        <div id="paginationControls" class="flex justify-center gap-2 mt-8"></div>
+        <div class="flex flex-col items-center justify-center mt-8 gap-2.5">
+            <div id="paginationControls" class="flex flex-wrap items-center justify-center gap-2"></div>
+            <div id="pageInfo" class="text-[11px] font-black text-slate-400 uppercase tracking-widest text-center"></div>
+        </div>
         </div>
 
     </div>
@@ -545,8 +558,14 @@ $applications = $stmt->fetchAll(PDO::FETCH_ASSOC);
     let scholarsData = <?= json_encode($applications) ?>;
     const masterCards = Array.from(document.querySelectorAll('.app-card'));
     let filteredCards = [...masterCards];
-    const itemsPerPage = 9;
+    let itemsPerPage = parseInt(document.getElementById('itemsPerPage')?.value, 10) || 10;
     let currentPage = 1;
+
+    function changeItemsPerPage() {
+        itemsPerPage = parseInt(document.getElementById('itemsPerPage')?.value, 10) || 10;
+        currentPage = 1;
+        renderPagination();
+    }
 
     // ✨ PREDICTIVE SEARCH LOGIC
     function predictiveSearch() {
@@ -582,32 +601,44 @@ $applications = $stmt->fetchAll(PDO::FETCH_ASSOC);
         
         const emptyState = document.getElementById('emptyState');
         const paginationControls = document.getElementById('paginationControls');
+        const pageInfo = document.getElementById('pageInfo');
 
         if (filteredCards.length === 0) {
             if (emptyState) emptyState.classList.remove('hidden');
             if (paginationControls) paginationControls.innerHTML = '';
+            if (pageInfo) pageInfo.textContent = '';
             return;
         } else {
             if (emptyState) emptyState.classList.add('hidden');
         }
 
-        const totalPages = Math.ceil(filteredCards.length / itemsPerPage);
+        const totalPages = Math.max(1, Math.ceil(filteredCards.length / itemsPerPage));
+        if (currentPage > totalPages) currentPage = totalPages;
         const start = (currentPage - 1) * itemsPerPage;
-        const end = start + itemsPerPage;
+        const end = Math.min(start + itemsPerPage, filteredCards.length);
 
         filteredCards.slice(start, end).forEach(card => {
             card.style.display = 'flex';
         });
 
-        let btnHtml = `<button onclick="changePage(${currentPage - 1})" ${currentPage === 1 ? 'disabled' : ''} class="w-10 h-10 rounded-xl font-black text-sm flex items-center justify-center transition-all ${currentPage === 1 ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'}">&larr;</button>`;
-        
-        for (let i = 1; i <= totalPages; i++) {
-            btnHtml += `<button onclick="changePage(${i})" class="w-10 h-10 rounded-xl font-black text-sm flex items-center justify-center transition-all ${currentPage === i ? 'bg-slate-900 text-white shadow-md' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'}">${i}</button>`;
+        if (pageInfo) pageInfo.textContent = `Showing ${start + 1}–${end} of ${filteredCards.length} application${filteredCards.length === 1 ? '' : 's'}`;
+
+        if (paginationControls) {
+            if (totalPages <= 1) {
+                paginationControls.innerHTML = '';
+            } else {
+                let btnHtml = `<button type="button" onclick="changePage(${currentPage - 1})" ${currentPage === 1 ? 'disabled' : ''} class="w-10 h-10 rounded-xl font-black text-sm flex items-center justify-center transition-all ${currentPage === 1 ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'}">&larr;</button>`;
+                for (let i = 1; i <= totalPages; i++) {
+                    if (i === 1 || i === totalPages || Math.abs(i - currentPage) <= 1) {
+                        btnHtml += `<button type="button" onclick="changePage(${i})" class="w-10 h-10 rounded-xl font-black text-sm flex items-center justify-center transition-all ${currentPage === i ? 'bg-slate-900 text-white shadow-md' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'}">${i}</button>`;
+                    } else if (Math.abs(i - currentPage) === 2) {
+                        btnHtml += `<span class="w-7 h-10 flex items-center justify-center text-slate-400 font-bold">…</span>`;
+                    }
+                }
+                btnHtml += `<button type="button" onclick="changePage(${currentPage + 1})" ${currentPage === totalPages ? 'disabled' : ''} class="w-10 h-10 rounded-xl font-black text-sm flex items-center justify-center transition-all ${currentPage === totalPages ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'}">&rarr;</button>`;
+                paginationControls.innerHTML = btnHtml;
+            }
         }
-        
-        btnHtml += `<button onclick="changePage(${currentPage + 1})" ${currentPage === totalPages ? 'disabled' : ''} class="w-10 h-10 rounded-xl font-black text-sm flex items-center justify-center transition-all ${currentPage === totalPages ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'}">&rarr;</button>`;
-        
-        paginationControls.innerHTML = btnHtml;
     }
 
     function changePage(page) {

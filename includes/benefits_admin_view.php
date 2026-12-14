@@ -59,7 +59,7 @@ $sort_choices = [
     'unpaid-asc'       => 'Unpaid: lowest to largest',
 ];
 $payment_choices = ['' => 'Any payment status', 'none' => 'Nothing released yet', 'partial' => 'Partly released', 'paid' => 'Fully released'];
-$per_choices = [10, 25, 50, 100];
+$per_choices = ['5' => '5 per page', '10' => '10 per page', '20' => '20 per page', 'all' => 'Show all'];
 
 foreach (['q', 'scholarship', 'program', 'payment', 'sort', 'per', 'page', 'open'] as $param) {
     if (isset($_GET[$param]) && !is_string($_GET[$param])) unset($_GET[$param]);   // e.g. a hand-edited ?sort[]=x
@@ -69,7 +69,9 @@ $f_scholarship = isset($scholarship_options[(int) ($_GET['scholarship'] ?? 0)]) 
 $f_program = isset($program_options[(int) ($_GET['program'] ?? 0)]) ? (int) $_GET['program'] : 0;
 $f_payment = isset($payment_choices[$_GET['payment'] ?? '']) ? (string) ($_GET['payment'] ?? '') : '';
 $sort = isset($sort_choices[$_GET['sort'] ?? '']) ? $_GET['sort'] : 'name-asc';
-$per = in_array((int) ($_GET['per'] ?? 0), $per_choices, true) ? (int) $_GET['per'] : 10;
+$per_raw = (string) ($_GET['per'] ?? '10');
+if (!isset($per_choices[$per_raw])) $per_raw = '10';
+$per = $per_raw;
 $page = max(1, (int) ($_GET['page'] ?? 1));
 [$sort_key, $sort_dir] = explode('-', $sort);
 
@@ -91,13 +93,15 @@ $totals = $pdo->prepare("SELECT COUNT(*) AS Scholars, COALESCE(SUM(TotalEntitlem
 $totals->execute($all_params);
 $totals = $totals->fetch(PDO::FETCH_ASSOC);
 $match_count = (int) $totals['Scholars'];
-$pages = max(1, (int) ceil($match_count / $per));
+$per_int = $per_raw === 'all' ? max(1, $match_count) : (int) $per_raw;
+$pages = max(1, (int) ceil($match_count / $per_int));
 $page = min($page, $pages);
-$offset = ($page - 1) * $per;
+$offset = ($page - 1) * $per_int;
 
 $direction = $sort_dir === 'desc' ? 'DESC' : 'ASC';
 $order_by = str_replace('%s', $direction, $sort_columns[$sort_key][0]);
-$stmt = $pdo->prepare("SELECT * $filtered_sql ORDER BY $order_by, LastName ASC, FirstName ASC, ApplicationID ASC LIMIT $per OFFSET $offset");
+$limit_sql = $per_raw === 'all' ? '' : " LIMIT $per_int OFFSET $offset";
+$stmt = $pdo->prepare("SELECT * $filtered_sql ORDER BY $order_by, LastName ASC, FirstName ASC, ApplicationID ASC$limit_sql");
 $stmt->execute($all_params);
 $scholars = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
@@ -129,8 +133,8 @@ $field = 'bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm fon
 ?>
 <main class="flex-1 p-5 lg:p-10 lg:ml-72 bg-slate-50/50 min-h-screen">
     <header class="mb-6"><p class="text-xs font-black text-green-600 uppercase tracking-[0.25em]">Disbursement Ledger</p><h2 class="text-3xl lg:text-4xl font-black text-slate-900 mt-2">Scholarship Benefits</h2><p class="text-slate-500 font-medium mt-2">Record actual releases and monitor each scholar’s unpaid balance.</p></header>
-    <?php if(isset($_SESSION['success'])):?><div class="bg-green-50 border border-green-200 text-green-700 p-4 rounded-2xl mb-6 font-bold"><?=htmlspecialchars($_SESSION['success']);unset($_SESSION['success']);?></div><?php endif;?>
-    <?php if(isset($_SESSION['error'])):?><div class="bg-red-50 border border-red-200 text-red-700 p-4 rounded-2xl mb-6 font-bold"><?=htmlspecialchars($_SESSION['error']);unset($_SESSION['error']);?></div><?php endif;?>
+    <?php if(isset($_SESSION['success'])):?><div class="bg-green-50 border border-green-200 text-green-700 p-4 rounded-2xl mb-6 font-bold"><?=flashHtml($_SESSION['success']);unset($_SESSION['success']);?></div><?php endif;?>
+    <?php if(isset($_SESSION['error'])):?><div class="bg-red-50 border border-red-200 text-red-700 p-4 rounded-2xl mb-6 font-bold"><?=flashHtml($_SESSION['error']);unset($_SESSION['error']);?></div><?php endif;?>
 
     <!-- Totals for what is currently filtered -->
     <div class="grid grid-cols-2 xl:grid-cols-4 gap-3 mb-5">
@@ -162,7 +166,7 @@ $field = 'bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm fon
             </select>
             <div class="flex gap-2 min-w-0">
                 <select name="per" aria-label="Rows per page" class="<?= $field ?> cursor-pointer">
-                    <?php foreach ($per_choices as $n): ?><option value="<?= $n ?>" <?= $n === $per ? 'selected' : '' ?>><?= $n ?> per page</option><?php endforeach; ?>
+                    <?php foreach ($per_choices as $val => $lbl): ?><option value="<?= htmlspecialchars($val) ?>" <?= $val === $per_raw ? 'selected' : '' ?>><?= htmlspecialchars($lbl) ?></option><?php endforeach; ?>
                 </select>
                 <?php if ($has_filters): ?><a href="?<?= htmlspecialchars(http_build_query(['sort' => $sort, 'per' => $per])) ?>" class="shrink-0 px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-black uppercase tracking-widest text-slate-600 hover:bg-slate-100 flex items-center">Clear</a><?php endif; ?>
             </div>

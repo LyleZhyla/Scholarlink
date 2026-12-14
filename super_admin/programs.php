@@ -93,9 +93,9 @@ try {
         <div class="flex items-center gap-3 bg-white px-4 py-2.5 rounded-2xl border border-slate-200 shadow-sm shrink-0">
             <span class="text-[11px] font-black text-slate-400 uppercase tracking-widest hidden sm:inline">Show:</span>
             <select id="itemsPerPage" onchange="changeItemsPerPage()" class="bg-slate-50 border border-slate-100 text-slate-900 text-sm font-bold rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 block px-3 py-1.5 outline-none cursor-pointer">
+                <option value="5">5 items</option>
                 <option value="10" selected>10 items</option>
-                <option value="25">25 items</option>
-                <option value="50">50 items</option>
+                <option value="20">20 items</option>
                 <option value="999999">All items</option>
             </select>
         </div>

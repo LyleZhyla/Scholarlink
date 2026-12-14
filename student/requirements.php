@@ -39,8 +39,8 @@ try {
         <h2 class="text-4xl font-black text-slate-900 tracking-tight">My Requirements</h2>
         <p class="text-slate-500 text-sm lg:text-base font-medium mt-1">Document Tracking & Submission Portal</p>
     </header>
-    <?php if (isset($_SESSION['success'])): ?><div class="bg-green-50 border border-green-200 text-green-700 p-4 rounded-2xl mb-6 font-bold"><?= htmlspecialchars($_SESSION['success']); unset($_SESSION['success']); ?></div><?php endif; ?>
-    <?php if (isset($_SESSION['error'])): ?><div class="bg-red-50 border border-red-200 text-red-700 p-4 rounded-2xl mb-6 font-bold"><?= htmlspecialchars($_SESSION['error']); unset($_SESSION['error']); ?></div><?php endif; ?>
+    <?php if (isset($_SESSION['success'])): ?><div class="bg-green-50 border border-green-200 text-green-700 p-4 rounded-2xl mb-6 font-bold"><?= flashHtml($_SESSION['success']); unset($_SESSION['success']); ?></div><?php endif; ?>
+    <?php if (isset($_SESSION['error'])): ?><div class="bg-red-50 border border-red-200 text-red-700 p-4 rounded-2xl mb-6 font-bold"><?= flashHtml($_SESSION['error']); unset($_SESSION['error']); ?></div><?php endif; ?>
 
     <?php if (empty($my_applications)): ?>
         <div class="bg-white p-24 rounded-[3.5rem] border border-slate-200/60 shadow-sm text-center">

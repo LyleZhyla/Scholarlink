@@ -99,7 +99,7 @@ if ($flash): ?>
             if(!table.classList.contains('no-datatable')) {
                 new simpleDatatables.DataTable(table, {
                     perPage: 5, 
-                    perPageSelect: [5, 10, 25, 50],
+                    perPageSelect: [5, 10, 20, ['All', -1]],
                     searchable: true,
                     truncatePager: true, // ✨ ITO ANG MAGTATAGO SA MAHABANG NUMBERS SA ADMIN TABLES
                     labels: {

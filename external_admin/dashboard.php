@@ -123,8 +123,8 @@ include '../includes/external_sidebar.php';
                 <select id="dt-entries" onchange="changeDtEntries()" class="bg-white border border-slate-200 text-slate-700 text-sm font-bold rounded-lg focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 block px-3 py-2 outline-none cursor-pointer shadow-sm transition-all">
                     <option value="5">5</option>
                     <option value="10" selected>10</option>
-                    <option value="25">25</option>
-                    <option value="50">50</option>
+                    <option value="20">20</option>
+                    <option value="999999">All</option>
                 </select>
                 <span class="text-[11px] font-black text-slate-400 uppercase tracking-widest">Entries</span>
             </div>

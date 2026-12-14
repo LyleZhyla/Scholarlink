@@ -140,7 +140,7 @@ function getProgressColor($status) {
         </div>
     <?php endif; ?>
     <?php if(isset($_SESSION['error'])): ?>
-        <div class="bg-red-50 text-red-700 p-4 rounded-2xl mb-6 font-bold border border-red-200 text-sm">⚠️ <?= htmlspecialchars($_SESSION['error']); unset($_SESSION['error']); ?></div>
+        <div class="bg-red-50 text-red-700 p-4 rounded-2xl mb-6 font-bold border border-red-200 text-sm">⚠️ <?= flashHtml($_SESSION['error']); unset($_SESSION['error']); ?></div>
     <?php endif; ?>
 
     <div class="space-y-4 lg:space-y-6">

@@ -55,7 +55,7 @@ $profile_pic = !empty($user['ProfilePicture']) ? $user['ProfilePicture'] : 'http
 
     <?php if (isset($_SESSION['error'])): ?>
         <div class="bg-red-50 border border-red-200 text-red-700 px-8 py-5 rounded-[2rem] mb-10 font-black text-[14px] uppercase tracking-widest flex items-center gap-4 shadow-sm">
-            <span class="text-lg">⚠️</span> <?= htmlspecialchars($_SESSION['error']); unset($_SESSION['error']); ?>
+            <span class="text-lg">⚠️</span> <?= flashHtml($_SESSION['error']); unset($_SESSION['error']); ?>
         </div>
     <?php endif; ?>
 

@@ -173,9 +173,8 @@ try {
             <select id="itemsPerPage" onchange="changeItemsPerPage()" class="bg-slate-50 border border-slate-200 text-slate-900 text-sm font-bold rounded-lg focus:ring-green-500 focus:border-green-500 block px-2 py-1 outline-none cursor-pointer">
                 <option value="5">5 items</option>
                 <option value="10" selected>10 items</option>
-                <option value="15">15 items</option>
-                <option value="25">25 items</option>
-                <option value="999">All items</option>
+                <option value="20">20 items</option>
+                <option value="999999">All items</option>
             </select>
         </div>
     </header>

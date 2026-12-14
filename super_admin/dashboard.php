@@ -239,8 +239,8 @@ try {
                     <select id="itemsPerPage" onchange="changeItemsPerPage()" class="bg-slate-50 border border-slate-200 text-slate-900 text-sm font-bold rounded-lg focus:ring-blue-500 focus:border-blue-500 block px-2 py-1 outline-none cursor-pointer">
                         <option value="5" selected>5 items</option>
                         <option value="10">10 items</option>
-                        <option value="25">25 items</option>
-                        <option value="999">All items</option>
+                        <option value="20">20 items</option>
+                        <option value="999999">All items</option>
                     </select>
                 </div>
                 <a href="logs.php" class="bg-slate-900 text-white px-5 py-2.5 rounded-xl text-[14px] font-black uppercase tracking-widest hover:bg-blue-600 transition-all shadow-md active:scale-95 hidden sm:block">

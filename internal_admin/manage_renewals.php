@@ -71,7 +71,7 @@ $attach($history_renewals);
     .tab-inactive { background-color: white; color: #64748b; }
 </style>
 
-<main class="flex-1 bg-slate-50 min-h-screen pt-20 lg:pt-10 lg:ml-64 p-5 sm:p-6 lg:p-10 transition-all duration-300">
+<main class="flex-1 bg-slate-50 min-h-screen pt-20 lg:pt-10 lg:ml-72 p-5 sm:p-6 lg:p-10 transition-all duration-300">
     <div class="max-w-7xl mx-auto">
         
         <header class="mb-6 flex flex-col md:flex-row md:items-end justify-between gap-4">

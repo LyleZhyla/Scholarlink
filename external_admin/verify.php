@@ -93,8 +93,8 @@ $highlight_doc_id = $_GET['doc_id'] ?? null;
                 <select id="itemsPerPage" onchange="changeItemsPerPage()" class="bg-slate-50 border border-slate-200 text-slate-900 text-sm font-bold rounded-lg focus:ring-orange-500 focus:border-orange-500 outline-none cursor-pointer">
                     <option value="5">5</option>
                     <option value="10" selected>10</option>
-                    <option value="25">25</option>
-                    <option value="999">All</option>
+                    <option value="20">20</option>
+                    <option value="999999">All</option>
                 </select>
             </div>
         </div>

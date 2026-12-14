@@ -72,7 +72,7 @@ $vaultDocs = $vault_stmt->fetchAll(PDO::FETCH_ASSOC);
     <?php endif; ?>
     <?php if (isset($_SESSION['success'])): ?>
         <div class="max-w-4xl bg-green-50 border border-green-200 text-green-700 px-6 py-4 rounded-2xl mb-6 text-sm font-bold">
-            ✅ <?= htmlspecialchars($_SESSION['success']); unset($_SESSION['success']); ?>
+            ✅ <?= flashHtml($_SESSION['success']); unset($_SESSION['success']); ?>
         </div>
     <?php endif; ?>
     <?php if ($draftApplication): ?>
