@@ -101,7 +101,9 @@ $stmt = $pdo->prepare($query);
 $stmt->execute($params);
 $applications = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-// Batch-load duplicate / multi-scholarship conflict detection across all non-rejected applications
+// Batch-load duplicate / multi-scholarship conflict detection across all non-rejected applications.
+// On the Approved tab, only flag actual dual-approved violations (another Approved non-dual grant),
+// never leftover non-approved applications.
 $initial_program_filter = normalizeCollegeProgramFilter($pdo, (string) ($_GET['program'] ?? ''));
 $otherAppsByApp = [];
 $conflictCount = 0;
@@ -110,7 +112,7 @@ if ($applications) {
     if ($userIds) {
         $allActiveByUser = [];
         $cStmt = $pdo->query("
-            SELECT a.UserID, a.ApplicationID, a.Status, s.Name AS ScholarshipName, s.ScholarshipType
+            SELECT a.UserID, a.ApplicationID, a.Status, s.Name AS ScholarshipName, s.ScholarshipType, s.AllowsDual
             FROM application a
             JOIN scholarship s ON s.ScholarshipID = a.ScholarshipID
             WHERE a.UserID IN (" . implode(',', $userIds) . ")
@@ -122,7 +124,13 @@ if ($applications) {
         foreach ($applications as $appRow) {
             $aid = (int) $appRow['ApplicationID'];
             $uid = (int) $appRow['UserID'];
-            $others = array_values(array_filter($allActiveByUser[$uid] ?? [], fn($o) => (int) $o['ApplicationID'] !== $aid));
+            $others = array_values(array_filter($allActiveByUser[$uid] ?? [], function ($o) use ($aid, $active_tab) {
+                if ((int) $o['ApplicationID'] === $aid) return false;
+                if ($active_tab === 'approved') {
+                    return ($o['Status'] ?? '') === 'Approved' && ($o['AllowsDual'] ?? 'No') !== 'Yes';
+                }
+                return true;
+            }));
             if ($others) {
                 $otherAppsByApp[$aid] = $others;
                 $conflictCount++;

@@ -58,4 +58,43 @@ function scholarshipSlotUse(PDO $pdo, int $scholarship_id): array {
     return ['approved' => (int) $r['approved'], 'slots' => $r['NumberOfSlots'] !== null ? (int) $r['NumberOfSlots'] : null];
 }
 
+// Auto-withdraw a student's other open (non-approved) applications when they are approved for a non-dual scholarship
+function withdrawConflictingApplicationsOnApproval(PDO $pdo, int $application_id, int $actor_id = 0): int {
+    $st = $pdo->prepare("SELECT a.UserID, s.Name, s.AllowsDual FROM application a JOIN scholarship s ON s.ScholarshipID = a.ScholarshipID WHERE a.ApplicationID = ?");
+    $st->execute([$application_id]);
+    $app = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$app) return 0;
+
+    $others = $pdo->prepare("
+        SELECT a.ApplicationID, s.AllowsDual
+        FROM application a
+        JOIN scholarship s ON s.ScholarshipID = a.ScholarshipID
+        WHERE a.UserID = ?
+          AND a.ApplicationID <> ?
+          AND a.Status IN ('Draft', 'Pending', 'Submitted', 'Under Review', 'Under_Review', 'For Resubmission', 'Shortlisted', 'Scored', 'Waitlisted', 'Waitlist Offered')
+    ");
+    $others->execute([(int) $app['UserID'], $application_id]);
+    $toWithdraw = [];
+    foreach ($others->fetchAll(PDO::FETCH_ASSOC) as $o) {
+        if ($app['AllowsDual'] !== 'Yes' || $o['AllowsDual'] !== 'Yes') {
+            $toWithdraw[] = (int) $o['ApplicationID'];
+        }
+    }
+    if (!$toWithdraw) return 0;
+
+    $in = implode(',', $toWithdraw);
+    $pdo->exec("UPDATE application SET Status = 'Withdrawn', ResubmissionAllowed = 0, LastSavedAt = NOW() WHERE ApplicationID IN ($in)");
+    try {
+        $pdo->exec("UPDATE application_waitlist SET Status = 'Removed' WHERE ApplicationID IN ($in) AND Status IN ('Active', 'Waitlisted', 'Offered')");
+    } catch (Throwable $e) {}
+    if (function_exists('snapshotApplicationVersion')) {
+        foreach ($toWithdraw as $wid) {
+            try {
+                snapshotApplicationVersion($pdo, $wid, 'Auto-Withdrawn', $actor_id, "Closed due to dual scholarship restriction after approval for {$app['Name']}");
+            } catch (Throwable $e) {}
+        }
+    }
+    return count($toWithdraw);
+}
+
 }

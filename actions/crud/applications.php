@@ -129,6 +129,9 @@ if ($module === 'applications' && $action === 'update_status') {
 
             $emailed = null;   // true sent, false failed, null no email address
             if ($info && $status === 'Approved') {
+                // Enforce dual-scholarship restriction: close any other open non-dual applications for this scholar
+                require_once dirname(__DIR__, 2) . '/includes/approval_rules.php';
+                withdrawConflictingApplicationsOnApproval($pdo, (int) $app_id, (int) ($_SESSION['user_id'] ?? 0));
                 // ✨ Approved: the student gets their Approval Notice (email with PDF + portal notification)
                 require_once dirname(__DIR__, 2) . '/includes/award_notice.php';
                 $emailed = notifyAwardee($pdo, (int) $app_id);
@@ -260,6 +263,8 @@ if ($module === 'applications' && $action === 'bulk_update_status') {
             $info = $info_stmt->fetch(PDO::FETCH_ASSOC);
 
             if ($info && $status === 'Approved') {
+                require_once dirname(__DIR__, 2) . '/includes/approval_rules.php';
+                withdrawConflictingApplicationsOnApproval($pdo, $aid, $me);
                 notifyAwardee($pdo, $aid);
                 if (!empty($info['NumberOfSlots']) && (int) $info['NumberOfSlots'] > 0) {
                     $cntSt = $pdo->prepare("SELECT COUNT(*) FROM application WHERE ScholarshipID = ? AND Status = 'Approved'");
