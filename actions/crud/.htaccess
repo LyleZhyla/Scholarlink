@@ -1,0 +1,2 @@
+# Internal folder: never served directly to browsers (dispatched by actions/process_crud.php)
+Require all denied

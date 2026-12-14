@@ -99,8 +99,61 @@ function applicationConfigurationSnapshot(PDO $pdo, int $applicationId): ?array 
     return $snapshot;
 }
 
+function criteriaListFromSnapshot(?array $snapshot): array {
+    return array_values(array_filter(array_map(fn($row) => trim((string) ($row['CriteriaName'] ?? '')), $snapshot['scoring_rubric'] ?? [])));
+}
+
+function batchApplicationConfigurationSnapshots(PDO $pdo, array $applications): array {
+    if (!$applications || !configurationVersioningReady($pdo)) return [];
+
+    $versionByApp = [];
+    $draftScholarships = [];
+    foreach ($applications as $app) {
+        $aid = (int) ($app['ApplicationID'] ?? 0);
+        if (!$aid) continue;
+        $vid = (int) ($app['ConfigurationVersionID'] ?? 0);
+        $status = (string) ($app['Status'] ?? '');
+        if ($vid > 0) {
+            $versionByApp[$aid] = $vid;
+        } elseif ($status === 'Draft') {
+            $draftScholarships[$aid] = (int) ($app['ScholarshipID'] ?? 0);
+        } else {
+            $assigned = assignApplicationConfigurationVersion($pdo, $aid);
+            if ($assigned > 0) $versionByApp[$aid] = $assigned;
+        }
+    }
+
+    $decodedByVersion = [];
+    if ($versionByApp) {
+        $uniqueVids = array_values(array_unique(array_values($versionByApp)));
+        $stmt = $pdo->query('SELECT ConfigurationVersionID, VersionNumber, SnapshotJson, CreatedAt FROM scholarship_configuration_versions WHERE ConfigurationVersionID IN (' . implode(',', array_map('intval', $uniqueVids)) . ')');
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $snap = json_decode($row['SnapshotJson'], true, 512, JSON_THROW_ON_ERROR);
+            $snap['_version'] = (int) $row['VersionNumber'];
+            $snap['_created_at'] = $row['CreatedAt'];
+            $decodedByVersion[(int) $row['ConfigurationVersionID']] = $snap;
+        }
+    }
+
+    $draftCache = [];
+    $result = [];
+    foreach ($versionByApp as $aid => $vid) {
+        if (isset($decodedByVersion[$vid])) $result[$aid] = $decodedByVersion[$vid];
+    }
+    foreach ($draftScholarships as $aid => $sid) {
+        if ($sid <= 0) continue;
+        if (!isset($draftCache[$sid])) {
+            $snap = captureScholarshipConfiguration($pdo, $sid);
+            $snap['_version'] = null;
+            $draftCache[$sid] = $snap;
+        }
+        $result[$aid] = $draftCache[$sid];
+    }
+    return $result;
+}
+
 function applicationCriteriaList(PDO $pdo, int $applicationId): array {
     $snapshot = applicationConfigurationSnapshot($pdo, $applicationId);
-    return array_values(array_filter(array_map(fn($row) => trim((string) ($row['CriteriaName'] ?? '')), $snapshot['scoring_rubric'] ?? [])));
+    return criteriaListFromSnapshot($snapshot);
 }
 

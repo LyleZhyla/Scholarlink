@@ -15,9 +15,7 @@ function scholarshipRubric(PDO $pdo, int $scholarshipId): array {
     return $rubric;
 }
 
-function applicationRubric(PDO $pdo, int $applicationId): array {
-    require_once __DIR__ . '/scholarship_config_versions.php';
-    $snapshot = applicationConfigurationSnapshot($pdo, $applicationId);
+function rubricFromSnapshot(PDO $pdo, ?array $snapshot, int $scholarshipId, array &$scholarshipRubricCache = []): array {
     if (!empty($snapshot['scoring_rubric_settings'])) {
         $rubric = $snapshot['scoring_rubric_settings'];
         $rubric['criteria'] = $snapshot['scoring_rubric'] ?? [];
@@ -29,6 +27,36 @@ function applicationRubric(PDO $pdo, int $applicationId): array {
             $criterion += ['WeightPercent' => $i === $count - 1 ? round(100 - $base * ($count - 1), 2) : $base, 'MaximumScore' => 100, 'PassingScore' => null, 'CommentRequired' => 0, 'TieBreakPriority' => null, 'SortOrder' => $i + 1];
         } unset($criterion);
         return ['PassingScore'=>75,'TotalMaximumScore'=>100,'TieBreakingRules'=>'Highest weighted score, then lowest GWA, then earliest submission.','GeneralCommentsRequired'=>1,'OverrideProcedure'=>'Only a Super Administrator may override a completed score after documenting the reason.','criteria'=>$criteria];
+    }
+    if (!isset($scholarshipRubricCache[$scholarshipId])) {
+        $scholarshipRubricCache[$scholarshipId] = scholarshipRubric($pdo, $scholarshipId);
+    }
+    return $scholarshipRubricCache[$scholarshipId];
+}
+
+function batchApplicationCriteriaAndRubrics(PDO $pdo, array $applications): array {
+    require_once __DIR__ . '/scholarship_config_versions.php';
+    $snapshots = batchApplicationConfigurationSnapshots($pdo, $applications);
+    $rubricCache = [];
+    $criteriaByApp = [];
+    $rubricsByApp = [];
+    foreach ($applications as $app) {
+        $aid = (int) ($app['ApplicationID'] ?? 0);
+        $sid = (int) ($app['ScholarshipID'] ?? 0);
+        if (!$aid) continue;
+        $snap = $snapshots[$aid] ?? null;
+        $criteriaByApp[$aid] = criteriaListFromSnapshot($snap);
+        $rubricsByApp[$aid] = rubricFromSnapshot($pdo, $snap, $sid, $rubricCache);
+    }
+    return ['criteria' => $criteriaByApp, 'rubrics' => $rubricsByApp];
+}
+
+function applicationRubric(PDO $pdo, int $applicationId): array {
+    require_once __DIR__ . '/scholarship_config_versions.php';
+    $snapshot = applicationConfigurationSnapshot($pdo, $applicationId);
+    if (!empty($snapshot['scoring_rubric_settings']) || (!empty($snapshot['_version']) && !empty($snapshot['scoring_rubric']))) {
+        $cache = [];
+        return rubricFromSnapshot($pdo, $snapshot, 0, $cache);
     }
     $stmt = $pdo->prepare('SELECT ScholarshipID FROM application WHERE ApplicationID = ?');
     $stmt->execute([$applicationId]);
