@@ -210,6 +210,17 @@ $next_step = getNextStepBanner($application, $waitlist_info);
                 <div class="<?= getProgressWidth($application['Status']) ?> <?= getProgressColor($application['Status']) ?> h-full transition-all duration-1000"></div>
             </div>
 
+            <?php if (!empty($application['RejectionReason']) && in_array($application['Status'], ['Rejected', 'Disqualified', 'Withdrawn'], true)):
+                $is_closed = ($application['Status'] === 'Withdrawn');
+            ?>
+                <div class="mt-5 p-4 rounded-2xl border <?= $is_closed ? 'bg-amber-50 border-amber-200 text-amber-900' : 'bg-rose-50 border-rose-200 text-rose-900' ?>">
+                    <p class="text-[10px] font-black uppercase tracking-widest <?= $is_closed ? 'text-amber-700' : 'text-rose-700' ?>">
+                        <?= $is_closed ? 'ℹ️ Why This Application Was Closed' : '📋 Reason for Decision' ?>
+                    </p>
+                    <p class="text-xs font-bold mt-1 leading-relaxed"><?= nl2br(htmlspecialchars($application['RejectionReason'])) ?></p>
+                </div>
+            <?php endif; ?>
+
             <?php if ($next_step):
                 $bannerCls = match($next_step['tone']) {
                     'amber'   => 'bg-amber-50 border-amber-200 text-amber-900',

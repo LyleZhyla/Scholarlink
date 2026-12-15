@@ -41,7 +41,7 @@ if (!function_exists('runReport')) {
         'scholarship' => 'Scholarship', 'sponsor' => 'Sponsor / Provider', 'category' => 'Category', 'type' => 'Type',
         'award' => 'Award Amount', 'frequency' => 'Release',
         'status' => 'Application Status', 'date_applied' => 'Date Applied', 'academic_year' => 'Academic Year', 'semester' => 'Semester',
-        'score' => 'Evaluation Score', 'multi_grant' => 'Other Active Grants',
+        'score' => 'Evaluation Score', 'multi_grant' => 'Other Active Grants', 'rejection_reason' => 'Decision / Rejection Reason',
     ]);
 
     // The registration form's sections, for the "Information to include" picker
@@ -52,7 +52,7 @@ if (!function_exists('runReport')) {
         'Academic Information'      => ['college', 'program', 'year_level', 'gwa', 'units'],
         'Family Background'         => ['father', 'father_last', 'father_first', 'father_middle', 'mother', 'mother_last', 'mother_first', 'mother_middle'],
         'Special Status'            => ['disability', 'indigenous', 'solo_parent', 'first_gen'],
-        'Scholarship & Application' => ['scholarship', 'sponsor', 'category', 'type', 'award', 'frequency', 'status', 'date_applied', 'academic_year', 'semester', 'score', 'multi_grant'],
+        'Scholarship & Application' => ['scholarship', 'sponsor', 'category', 'type', 'award', 'frequency', 'status', 'date_applied', 'academic_year', 'semester', 'score', 'multi_grant', 'rejection_reason'],
     ]);
 
     // Columns of the "List of Scholarships Available" report
@@ -261,7 +261,7 @@ if (!function_exists('runReport')) {
         }
 
         $stmt = $pdo->prepare("
-            SELECT u.*, a.ApplicationID, a.Status AS AppStatus, a.DateSubmitted, a.GPA AS AppGPA, a.TermID AS AppTermID, a.TotalScore,
+            SELECT u.*, a.ApplicationID, a.Status AS AppStatus, a.DateSubmitted, a.GPA AS AppGPA, a.TermID AS AppTermID, a.TotalScore, a.RejectionReason,
                    s.ScholarshipID AS SchID, s.Name AS ScholarshipName, s.Category, s.ScholarshipType, s.AwardAmount, s.ReleaseFrequency,
                    COALESCE(NULLIF(cu.Organization, ''), CONCAT(cu.FirstName, ' ', cu.LastName)) AS Provider,
                    p.ProgramName
@@ -408,6 +408,7 @@ if (!function_exists('runReport')) {
             'status' => $r['AppStatus'], 'date_applied' => $r['DateSubmitted'] ? date('m/d/Y', strtotime($r['DateSubmitted'])) : '',
             'academic_year' => $term ? ($term['ay'] ? 'AY ' . $term['ay'] : '') : '', 'semester' => $term ? $term['semester'] : '',
             'score' => $r['TotalScore'] ?: '',
+            'rejection_reason' => (string) ($r['RejectionReason'] ?? ''),
         ];
     }
 

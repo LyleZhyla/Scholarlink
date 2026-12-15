@@ -59,14 +59,21 @@ function scholarshipSlotUse(PDO $pdo, int $scholarship_id): array {
 }
 
 // Auto-withdraw a student's other open (non-approved) applications when they are approved for a non-dual scholarship
-function withdrawConflictingApplicationsOnApproval(PDO $pdo, int $application_id, int $actor_id = 0): int {
-    $st = $pdo->prepare("SELECT a.UserID, s.Name, s.AllowsDual FROM application a JOIN scholarship s ON s.ScholarshipID = a.ScholarshipID WHERE a.ApplicationID = ?");
+// Records the exact reason, notifies the student in-app, and optionally emails them.
+function withdrawConflictingApplicationsOnApproval(PDO $pdo, int $application_id, int $actor_id = 0, bool $notify_student = true): int {
+    $st = $pdo->prepare("
+        SELECT a.UserID, s.Name, s.AllowsDual, u.Email, u.FirstName
+        FROM application a
+        JOIN scholarship s ON s.ScholarshipID = a.ScholarshipID
+        JOIN users u ON u.UserID = a.UserID
+        WHERE a.ApplicationID = ?
+    ");
     $st->execute([$application_id]);
     $app = $st->fetch(PDO::FETCH_ASSOC);
     if (!$app) return 0;
 
     $others = $pdo->prepare("
-        SELECT a.ApplicationID, s.AllowsDual
+        SELECT a.ApplicationID, s.Name AS ScholarshipName, s.AllowsDual
         FROM application a
         JOIN scholarship s ON s.ScholarshipID = a.ScholarshipID
         WHERE a.UserID = ?
@@ -77,21 +84,47 @@ function withdrawConflictingApplicationsOnApproval(PDO $pdo, int $application_id
     $toWithdraw = [];
     foreach ($others->fetchAll(PDO::FETCH_ASSOC) as $o) {
         if ($app['AllowsDual'] !== 'Yes' || $o['AllowsDual'] !== 'Yes') {
-            $toWithdraw[] = (int) $o['ApplicationID'];
+            $toWithdraw[] = $o;
         }
     }
     if (!$toWithdraw) return 0;
 
-    $in = implode(',', $toWithdraw);
-    $pdo->exec("UPDATE application SET Status = 'Withdrawn', ResubmissionAllowed = 0, LastSavedAt = NOW() WHERE ApplicationID IN ($in)");
+    $ids = array_map(fn($o) => (int) $o['ApplicationID'], $toWithdraw);
+    $in = implode(',', $ids);
+    $reason = "Automatically closed under the dual scholarship restriction: you have already been approved for {$app['Name']}.";
+
+    $upd = $pdo->prepare("UPDATE application SET Status = 'Withdrawn', ResubmissionAllowed = 0, RejectionReason = ?, LastSavedAt = NOW() WHERE ApplicationID IN ($in)");
+    $upd->execute([$reason]);
     try {
         $pdo->exec("UPDATE application_waitlist SET Status = 'Removed' WHERE ApplicationID IN ($in) AND Status IN ('Active', 'Waitlisted', 'Offered')");
     } catch (Throwable $e) {}
-    if (function_exists('snapshotApplicationVersion')) {
-        foreach ($toWithdraw as $wid) {
+
+    if ($notify_student) {
+        require_once __DIR__ . '/email_config.php';
+    }
+    $nStmt = $pdo->prepare("INSERT INTO notifications (UserID, Title, Message, Type) VALUES (?, ?, ?, 'warning')");
+    foreach ($toWithdraw as $o) {
+        $wid = (int) $o['ApplicationID'];
+        if (function_exists('snapshotApplicationVersion')) {
             try {
-                snapshotApplicationVersion($pdo, $wid, 'Auto-Withdrawn', $actor_id, "Closed due to dual scholarship restriction after approval for {$app['Name']}");
+                snapshotApplicationVersion($pdo, $wid, 'Auto-Withdrawn', $actor_id, $reason);
             } catch (Throwable $e) {}
+        }
+        if ($notify_student) {
+            try {
+                $nStmt->execute([
+                    (int) $app['UserID'],
+                    'Application Closed (Dual Scholarship Policy)',
+                    "Your application for {$o['ScholarshipName']} was automatically closed. Reason: $reason"
+                ]);
+            } catch (Throwable $e) {}
+            try {
+                if (!empty($app['Email']) && function_exists('sendScholarshipEmail')) {
+                    sendScholarshipEmail($app['Email'], $app['FirstName'], $o['ScholarshipName'], 'Withdrawn', $reason);
+                }
+            } catch (Throwable $e) {
+                error_log('Auto-withdraw email failed: ' . $e->getMessage());
+            }
         }
     }
     return count($toWithdraw);

@@ -29,7 +29,7 @@ try {
         SELECT a.ApplicationID AS application_id, a.Status AS status, a.DateSubmitted AS application_date, 
                a.GPA AS gpa, sch.ScholarshipID, sch.Name AS scholarship_name, sch.MinimumGWA AS min_gpa,
                sch.ReleaseFrequency,
-               sch.Deadline, a.LastSavedAt, a.WithdrawnAt, a.ResubmissionAllowed, a.AppealDeadline,
+               sch.Deadline, a.LastSavedAt, a.WithdrawnAt, a.ResubmissionAllowed, a.AppealDeadline, a.RejectionReason,
                ap.AppealID, ap.Status AS appeal_status,
                wl.WaitlistID, wl.RankPosition, wl.Status AS waitlist_status, wl.OfferedAt, wl.PromotedAt,
                u.Major AS course, u.YearLevel AS year_level
@@ -193,6 +193,17 @@ function getProgressColor($status) {
                         </button>
                     </div>
                 </div>
+
+                <?php if (!empty($app['RejectionReason']) && in_array($app['status'], ['Rejected', 'Disqualified', 'Withdrawn'], true)):
+                    $is_closed = ($app['status'] === 'Withdrawn');
+                ?>
+                    <div class="mt-4 p-4 rounded-2xl border <?= $is_closed ? 'bg-amber-50 border-amber-200' : 'bg-rose-50 border-rose-200' ?>">
+                        <p class="text-[10px] font-black uppercase tracking-widest <?= $is_closed ? 'text-amber-700' : 'text-rose-700' ?>">
+                            <?= $is_closed ? 'ℹ️ Why This Application Was Closed' : '📋 Reason for Decision' ?>
+                        </p>
+                        <p class="text-xs font-bold text-slate-700 mt-1"><?= nl2br(htmlspecialchars($app['RejectionReason'])) ?></p>
+                    </div>
+                <?php endif; ?>
 
                 <?php if(!empty($app['WaitlistID'])): ?>
                     <div class="mt-4 p-4 rounded-2xl border <?= $app['waitlist_status'] === 'Offered' ? 'bg-amber-50 border-amber-200' : ($app['waitlist_status'] === 'Promoted' ? 'bg-green-50 border-green-200' : 'bg-blue-50 border-blue-200') ?>">

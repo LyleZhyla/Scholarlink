@@ -63,7 +63,7 @@ if ($active_tab === 'pending') {
 }
 
 $query = "
-    SELECT a.ApplicationID, a.UserID, a.ScholarshipID, a.Status, a.DateSubmitted, a.ConfigurationVersionID,
+    SELECT a.ApplicationID, a.UserID, a.ScholarshipID, a.Status, a.DateSubmitted, a.ConfigurationVersionID, a.RejectionReason,
            u.FirstName, u.LastName, u.StudentID_Num, u.ProgramID, u.Major, u.GPA, u.Email, u.ContactNumber,
            u.Gender, u.DateOfBirth, u.LRN, u.PhilSysID, u.FourPsID,
            u.StreetBarangay, u.CityMunicipality, u.Province, u.ZipCode,
@@ -333,6 +333,7 @@ if ($applications) {
                     <input type="hidden" name="action" value="bulk_update_status">
                     <input type="hidden" name="return_tab" value="<?= htmlspecialchars($active_tab) ?>">
                     <input type="hidden" name="status" id="bulkTargetStatus" value="">
+                    <input type="hidden" name="rejection_reason" id="bulkRejectionReason" value="">
                     <div id="bulkHiddenIds"></div>
                     <?php if ($active_tab === 'pending'): ?>
                         <button type="button" onclick="triggerBulk('Shortlisted')" class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-black uppercase tracking-wider transition-all shadow-sm">⭐ Shortlist Selected</button>
@@ -360,8 +361,10 @@ if ($applications) {
                     $appCollegeCode  = collegeCodeForProgram($appProgramLabel);
                     $aid             = (int) $app['ApplicationID'];
                     $appConflicts    = $otherAppsByApp[$aid] ?? [];
-                    $hasApprovedConflict = !empty(array_filter($appConflicts, fn($c) => ($c['Status'] ?? '') === 'Approved'));
+                    $approvedConflictNames = array_values(array_map(fn($c) => $c['ScholarshipName'], array_filter($appConflicts, fn($c) => ($c['Status'] ?? '') === 'Approved')));
+                    $hasApprovedConflict = !empty($approvedConflictNames);
                     $conflictTip     = implode('; ', array_map(fn($c) => $c['ScholarshipName'] . ' (' . $c['Status'] . ')', $appConflicts));
+                    $dualAutoReason  = $hasApprovedConflict ? ('Already approved for another scholarship (' . implode(', ', $approvedConflictNames) . ') — dual scholarship restriction applies.') : '';
                     $canBulkThis     = $bulk_enabled && (!$is_internal || !empty($app['IsInternal'])) && $app['Status'] !== 'For Resubmission';
                 ?>
                     <div class="bg-white rounded-2xl border <?= $hasApprovedConflict ? 'border-rose-300' : 'border-slate-200' ?> shadow-sm hover:shadow-md transition-all p-4 flex flex-col xl:flex-row items-start xl:items-center justify-between gap-4 group app-card"
@@ -407,6 +410,11 @@ if ($applications) {
                                 <?php if ($appCollegeCode !== 'OTHER'): ?><span class="text-blue-600 font-black"><?= htmlspecialchars($appCollegeCode) ?></span> · <?php endif; ?>
                                 <?= htmlspecialchars($appProgramLabel ?: 'N/A') ?>
                             </p>
+                            <?php if ($active_tab === 'rejected' && !empty($app['RejectionReason'])): ?>
+                                <p class="text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1 mt-1.5 line-clamp-2" title="<?= htmlspecialchars($app['RejectionReason']) ?>">
+                                    <span class="uppercase text-[9px] font-black tracking-widest text-rose-500 mr-1">Reason:</span><?= htmlspecialchars($app['RejectionReason']) ?>
+                                </p>
+                            <?php endif; ?>
                         </div>
 
                         <div class="flex items-center gap-6 w-full xl:w-auto shrink-0 justify-between xl:justify-end">
@@ -470,15 +478,9 @@ if ($applications) {
                                             Shortlist
                                         </button>
                                     </form>
-                                    <form action="../actions/process_crud.php" method="POST" class="m-0 p-0">
-                                        <input type="hidden" name="module" value="applications">
-                                        <input type="hidden" name="action" value="update_status">
-                                        <input type="hidden" name="id" value="<?= (int) $app['ApplicationID'] ?>">
-                                        <input type="hidden" name="status" value="Rejected">
-                                        <button type="submit" onclick="return confirm('Reject this application?');" class="h-9 w-9 bg-white text-red-500 border border-red-200 rounded-xl flex items-center justify-center hover:bg-red-50 transition-all shadow-sm" title="Reject">
-                                            <i class="fas fa-times"></i>
-                                        </button>
-                                    </form>
+                                    <button type="button" onclick="openRejectModal('single', <?= (int) $app['ApplicationID'] ?>, <?= htmlspecialchars(json_encode($app['FirstName'] . ' ' . $app['LastName']), ENT_QUOTES) ?>, <?= htmlspecialchars(json_encode($app['ScholarshipName']), ENT_QUOTES) ?>, <?= htmlspecialchars(json_encode($dualAutoReason), ENT_QUOTES) ?>)" class="h-9 w-9 bg-white text-red-500 border border-red-200 rounded-xl flex items-center justify-center hover:bg-red-50 transition-all shadow-sm" title="Reject with Reason">
+                                        <i class="fas fa-times"></i>
+                                    </button>
                                 <?php elseif ($active_tab === 'shortlisted'): ?>
                                     <form action="../actions/process_crud.php" method="POST" class="m-0 p-0">
                                         <input type="hidden" name="module" value="applications">
@@ -489,15 +491,9 @@ if ($applications) {
                                             Approve
                                         </button>
                                     </form>
-                                    <form action="../actions/process_crud.php" method="POST" class="m-0 p-0">
-                                        <input type="hidden" name="module" value="applications">
-                                        <input type="hidden" name="action" value="update_status">
-                                        <input type="hidden" name="id" value="<?= (int) $app['ApplicationID'] ?>">
-                                        <input type="hidden" name="status" value="Rejected">
-                                        <button type="submit" onclick="return confirm('Reject this shortlisted applicant?');" class="h-9 w-9 bg-white text-red-500 border border-red-200 rounded-xl flex items-center justify-center hover:bg-red-50 transition-all shadow-sm" title="Reject">
-                                            <i class="fas fa-times"></i>
-                                        </button>
-                                    </form>
+                                    <button type="button" onclick="openRejectModal('single', <?= (int) $app['ApplicationID'] ?>, <?= htmlspecialchars(json_encode($app['FirstName'] . ' ' . $app['LastName']), ENT_QUOTES) ?>, <?= htmlspecialchars(json_encode($app['ScholarshipName']), ENT_QUOTES) ?>, <?= htmlspecialchars(json_encode($dualAutoReason), ENT_QUOTES) ?>)" class="h-9 w-9 bg-white text-red-500 border border-red-200 rounded-xl flex items-center justify-center hover:bg-red-50 transition-all shadow-sm" title="Reject with Reason">
+                                        <i class="fas fa-times"></i>
+                                    </button>
                                 <?php elseif ($active_tab === 'approved' || $active_tab === 'rejected'): ?>
                                     <button type="button" onclick="openProfileModal(<?= (int) $app['UserID'] ?>)" class="h-9 px-4 bg-white text-slate-700 border border-slate-200 rounded-xl text-[11px] font-black uppercase tracking-widest hover:bg-slate-100 transition-all shadow-sm flex items-center gap-1.5">
                                         <i class="fas fa-user-circle"></i> Profile
@@ -517,7 +513,7 @@ if ($applications) {
                                             <input type="hidden" name="module" value="applications">
                                             <input type="hidden" name="action" value="update_status">
                                             <input type="hidden" name="id" value="<?= (int) $app['ApplicationID'] ?>">
-                                            <button type="submit" name="status" value="Rejected" onclick="return confirm('Reject this applicant?');" class="h-9 w-9 bg-white text-red-500 border border-red-200 rounded-xl flex items-center justify-center hover:bg-red-50 transition-all shadow-sm" title="Reject">
+                                            <button type="button" onclick="openRejectModal('single', <?= (int) $app['ApplicationID'] ?>, <?= htmlspecialchars(json_encode($app['FirstName'] . ' ' . $app['LastName']), ENT_QUOTES) ?>, <?= htmlspecialchars(json_encode($app['ScholarshipName']), ENT_QUOTES) ?>, <?= htmlspecialchars(json_encode($dualAutoReason), ENT_QUOTES) ?>)" class="h-9 w-9 bg-white text-red-500 border border-red-200 rounded-xl flex items-center justify-center hover:bg-red-50 transition-all shadow-sm" title="Reject with Reason">
                                                 <i class="fas fa-times"></i>
                                             </button>
                                             <button type="submit" name="status" value="Approved" onclick="return confirm('Approve this applicant as an official scholar?');" class="h-9 px-4 bg-green-600 text-white rounded-xl text-[11px] font-black uppercase tracking-widest hover:bg-green-700 transition-all shadow-sm flex items-center justify-center">
@@ -539,6 +535,53 @@ if ($applications) {
         </div>
     </div>
 </main>
+
+<!-- REJECT WITH REASON MODAL -->
+<div id="rejectReasonModal" onclick="if(event.target === this) closeRejectModal()" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[10002] hidden items-center justify-center p-4">
+    <div class="bg-white w-full max-w-lg rounded-[2rem] shadow-2xl overflow-hidden">
+        <div class="p-6 border-b border-slate-100 flex justify-between items-center bg-rose-50/70">
+            <div>
+                <h3 class="text-lg font-black text-slate-900 uppercase tracking-tight">Reject Application</h3>
+                <p id="rejectModalSubtitle" class="text-xs font-bold text-rose-700 mt-0.5">Provide a clear reason to send to the applicant</p>
+            </div>
+            <button type="button" onclick="closeRejectModal()" class="w-9 h-9 bg-white border border-slate-200 text-slate-500 rounded-full flex items-center justify-center hover:bg-red-50 hover:text-red-600 font-black">&times;</button>
+        </div>
+        <form id="rejectModalForm" action="../actions/process_crud.php" method="POST" onsubmit="return handleRejectSubmit(event)" class="p-6 space-y-4">
+            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken()) ?>">
+            <input type="hidden" name="module" value="applications">
+            <input type="hidden" name="action" value="update_status">
+            <input type="hidden" name="id" id="rejectAppId" value="">
+            <input type="hidden" name="status" value="Rejected">
+
+            <div id="rejectAutoDetectBanner" class="hidden p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold">
+                🛑 <strong>Dual Scholarship Detected:</strong> This applicant already holds an approved scholarship. The reason below has been pre-filled automatically.
+            </div>
+
+            <div>
+                <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5">Quick Reason Preset</label>
+                <select id="rejectPresetSelect" onchange="applyRejectPreset(this.value)" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-bold text-slate-700 outline-none focus:border-rose-500 cursor-pointer">
+                    <option value="">— Select a common reason (or write your own below) —</option>
+                    <option value="Already approved for another scholarship — dual scholarship restriction applies.">Already approved for another scholarship (Dual Scholarship Restriction)</option>
+                    <option value="Did not meet the minimum GWA / academic requirement for this scholarship.">Did not meet minimum GWA / academic requirement</option>
+                    <option value="Incomplete, invalid, or unverified required documents.">Incomplete, invalid, or unverified required documents</option>
+                    <option value="Available scholarship slots have been filled / did not meet the cutoff ranking.">Scholarship slots filled / did not meet cutoff ranking</option>
+                    <option value="Ineligible degree program, year level, or eligibility criteria.">Ineligible degree program, year level, or criteria</option>
+                </select>
+            </div>
+
+            <div>
+                <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5">Reason Sent to Applicant (Email &amp; Portal) *</label>
+                <textarea name="rejection_reason" id="rejectReasonText" required rows="4" maxlength="1000" placeholder="Explain clearly why the application could not be approved..." class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm font-semibold text-slate-800 outline-none focus:border-rose-500 resize-y"></textarea>
+                <p class="text-[11px] font-semibold text-slate-400 mt-1">This exact explanation is emailed to the student and shown in their My Applications page.</p>
+            </div>
+
+            <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                <button type="button" onclick="closeRejectModal()" class="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-black uppercase tracking-widest">Cancel</button>
+                <button type="submit" class="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-black uppercase tracking-widest shadow-md">Confirm Reject &amp; Notify</button>
+            </div>
+        </form>
+    </div>
+</div>
 
 <!-- ANNEX 1 EXPORT MODAL -->
 <div id="annexModal" onclick="if(event.target === this) closeAnnexModal()" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[10000] hidden items-center justify-center p-4">
@@ -881,12 +924,78 @@ if ($applications) {
         syncBulkBar();
     }
 
+    let rejectModalMode = 'single';
+
+    function openRejectModal(mode, appId, studentName, schName, autoReason = '') {
+        rejectModalMode = mode;
+        const modal = document.getElementById('rejectReasonModal');
+        const sub = document.getElementById('rejectModalSubtitle');
+        const txt = document.getElementById('rejectReasonText');
+        const preset = document.getElementById('rejectPresetSelect');
+        const banner = document.getElementById('rejectAutoDetectBanner');
+        document.getElementById('rejectAppId').value = appId || '';
+        if (preset) preset.value = '';
+        if (mode === 'bulk') {
+            sub.textContent = `Rejecting ${studentName} — reason will be emailed to each selected applicant`;
+        } else {
+            sub.textContent = `${studentName} · ${schName}`;
+        }
+        txt.value = autoReason || '';
+        if (banner) banner.classList.toggle('hidden', !autoReason);
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+        setTimeout(() => txt.focus(), 50);
+    }
+
+    function closeRejectModal() {
+        const modal = document.getElementById('rejectReasonModal');
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+    }
+
+    function applyRejectPreset(val) {
+        if (val) document.getElementById('rejectReasonText').value = val;
+    }
+
+    function handleRejectSubmit(e) {
+        const reason = (document.getElementById('rejectReasonText')?.value || '').trim();
+        if (!reason) {
+            e.preventDefault();
+            alert('Please provide a reason for rejecting this application.');
+            return false;
+        }
+        if (rejectModalMode === 'bulk') {
+            e.preventDefault();
+            document.getElementById('bulkRejectionReason').value = reason;
+            document.getElementById('bulkTargetStatus').value = 'Rejected';
+            const checked = Array.from(document.querySelectorAll('.bulk-app-cb:checked'));
+            const container = document.getElementById('bulkHiddenIds');
+            container.innerHTML = '';
+            checked.forEach(cb => {
+                const inp = document.createElement('input');
+                inp.type = 'hidden';
+                inp.name = 'application_ids[]';
+                inp.value = cb.value;
+                container.appendChild(inp);
+            });
+            closeRejectModal();
+            document.getElementById('bulkActionForm').submit();
+            return false;
+        }
+        return true;
+    }
+
     function triggerBulk(targetStatus) {
         const checked = Array.from(document.querySelectorAll('.bulk-app-cb:checked'));
         if (!checked.length) { alert('Select at least one application first.'); return; }
+        if (targetStatus === 'Rejected') {
+            openRejectModal('bulk', '', `${checked.length} selected application(s)`, '', '');
+            return;
+        }
         const labels = { Shortlisted: 'shortlist', Approved: 'approve', Rejected: 'reject', 'For Resubmission': 'request document resubmission for' };
         if (!confirm(`Are you sure you want to ${labels[targetStatus] || targetStatus} ${checked.length} selected application(s)?`)) return;
         document.getElementById('bulkTargetStatus').value = targetStatus;
+        document.getElementById('bulkRejectionReason').value = '';
         const container = document.getElementById('bulkHiddenIds');
         container.innerHTML = '';
         checked.forEach(cb => {

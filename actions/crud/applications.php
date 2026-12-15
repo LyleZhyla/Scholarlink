@@ -106,16 +106,27 @@ if ($module === 'applications' && $action === 'update_status') {
     }
 
     if ($app_id && !empty($status)) {
+        $rejection_reason = trim(mb_substr((string) ($_POST['rejection_reason'] ?? ''), 0, 1000));
+        if (in_array($status, ['Rejected', 'Disqualified'], true) && $rejection_reason === '') {
+            // Auto-detect dual scholarship restriction reason if the applicant already holds an approved non-dual grant
+            require_once dirname(__DIR__, 2) . '/includes/approval_rules.php';
+            $blocker = approvalBlockerDetails($pdo, (int) $app_id);
+            if ($blocker && ($blocker['code'] ?? '') === 'dual_grant') {
+                $rejection_reason = $blocker['message'];
+            }
+        }
         try {
             $appeal_deadline = null;
             if (in_array($status, ['Rejected', 'Disqualified'], true)) {
                 $appeal_deadline = setApplicationDecision($pdo, (int) $app_id, $status);
-                $pdo->prepare("UPDATE application SET ResubmissionAllowed = 0, LastSavedAt = NOW() WHERE ApplicationID = ?")->execute([$app_id]);
+                $pdo->prepare("UPDATE application SET ResubmissionAllowed = 0, RejectionReason = ?, LastSavedAt = NOW() WHERE ApplicationID = ?")
+                    ->execute([$rejection_reason !== '' ? $rejection_reason : null, $app_id]);
             } else {
-                $stmt = $pdo->prepare("UPDATE application SET Status = :status, ResubmissionAllowed = :allowed, LastSavedAt = NOW() WHERE ApplicationID = :id");
+                $stmt = $pdo->prepare("UPDATE application SET Status = :status, ResubmissionAllowed = :allowed, RejectionReason = NULL, LastSavedAt = NOW() WHERE ApplicationID = :id");
                 $stmt->execute(['status' => $status, 'allowed' => $status === 'For Resubmission' ? 1 : 0, 'id' => $app_id]);
             }
-            snapshotApplicationVersion($pdo, (int) $app_id, $status === 'For Resubmission' ? 'Correction Requested' : 'Status Changed', (int) $_SESSION['user_id'], "Status changed to $status");
+            $ver_note = $rejection_reason !== '' ? "Status changed to $status — Reason: $rejection_reason" : "Status changed to $status";
+            snapshotApplicationVersion($pdo, (int) $app_id, $status === 'For Resubmission' ? 'Correction Requested' : 'Status Changed', (int) $_SESSION['user_id'], $ver_note);
 
             $info_stmt = $pdo->prepare("
                 SELECT u.Email, u.FirstName, sch.Name AS scholarship_name, sch.ScholarshipID, sch.NumberOfSlots, sch.CreatedBy, a.UserID 
@@ -139,7 +150,7 @@ if ($module === 'applications' && $action === 'update_status') {
                 // ✨ LIGTAS NA EMAIL SENDER: Hindi magka-crash ang system kahit walang internet o SMTP!
                 try {
                     if (!empty($info['Email']) && function_exists('sendScholarshipEmail')) {
-                        $emailed = (bool) sendScholarshipEmail($info['Email'], $info['FirstName'], $info['scholarship_name'], $status);
+                        $emailed = (bool) sendScholarshipEmail($info['Email'], $info['FirstName'], $info['scholarship_name'], $status, $rejection_reason);
                     }
                 } catch (Exception $mail_e) {
                     $emailed = false;
@@ -149,10 +160,11 @@ if ($module === 'applications' && $action === 'update_status') {
                 // In-App Notification
                 try {
                     $notif_title = "Status Update: " . $status;
+                    $reason_suffix = $rejection_reason !== '' ? " Reason: $rejection_reason" : '';
                     $notif_msg = $status === 'For Resubmission'
-                        ? "Corrections are required for your " . $info['scholarship_name'] . " application. Open My Applications, edit the requested documents, then resubmit."
+                        ? "Corrections are required for your " . $info['scholarship_name'] . " application.$reason_suffix Open My Applications, edit the requested documents, then resubmit."
                         : (in_array($status, ['Rejected', 'Disqualified'], true)
-                            ? "Your application for the {$info['scholarship_name']} was $status. You may file a formal appeal from My Applications until $appeal_deadline."
+                            ? "Your application for the {$info['scholarship_name']} was $status.$reason_suffix You may file a formal appeal from My Applications until $appeal_deadline."
                             : "Your application for the " . $info['scholarship_name'] . " has been updated to: " . $status . ".");
                     $notif_type = in_array($status, ['Rejected', 'Disqualified'], true) ? 'danger' : (($status === 'Approved') ? 'success' : 'info');
                     
@@ -248,15 +260,27 @@ if ($module === 'applications' && $action === 'bulk_update_status') {
                 }
             }
 
+            $bulk_reason = trim(mb_substr((string) ($_POST['rejection_reason'] ?? ''), 0, 1000));
+            $item_reason = $bulk_reason;
+            if ($status === 'Rejected' && $item_reason === '') {
+                require_once dirname(__DIR__, 2) . '/includes/approval_rules.php';
+                $blk = approvalBlockerDetails($pdo, $aid);
+                if ($blk && ($blk['code'] ?? '') === 'dual_grant') {
+                    $item_reason = $blk['message'];
+                }
+            }
+
             $appeal_deadline = null;
             if ($status === 'Rejected') {
                 $appeal_deadline = setApplicationDecision($pdo, $aid, $status);
-                $pdo->prepare("UPDATE application SET ResubmissionAllowed = 0, LastSavedAt = NOW() WHERE ApplicationID = ?")->execute([$aid]);
+                $pdo->prepare("UPDATE application SET ResubmissionAllowed = 0, RejectionReason = ?, LastSavedAt = NOW() WHERE ApplicationID = ?")
+                    ->execute([$item_reason !== '' ? $item_reason : null, $aid]);
             } else {
-                $pdo->prepare("UPDATE application SET Status = ?, ResubmissionAllowed = ?, LastSavedAt = NOW() WHERE ApplicationID = ?")
+                $pdo->prepare("UPDATE application SET Status = ?, ResubmissionAllowed = ?, RejectionReason = NULL, LastSavedAt = NOW() WHERE ApplicationID = ?")
                     ->execute([$status, $status === 'For Resubmission' ? 1 : 0, $aid]);
             }
-            snapshotApplicationVersion($pdo, $aid, $status === 'For Resubmission' ? 'Correction Requested' : 'Bulk Status Changed', $me, "Bulk updated to $status");
+            $ver_note = $item_reason !== '' ? "Bulk updated to $status — Reason: $item_reason" : "Bulk updated to $status";
+            snapshotApplicationVersion($pdo, $aid, $status === 'For Resubmission' ? 'Correction Requested' : 'Bulk Status Changed', $me, $ver_note);
 
             $info_stmt = $pdo->prepare("SELECT u.Email, u.FirstName, sch.Name AS scholarship_name, sch.ScholarshipID, sch.NumberOfSlots, a.UserID FROM application a JOIN users u ON a.UserID = u.UserID JOIN scholarship sch ON a.ScholarshipID = sch.ScholarshipID WHERE a.ApplicationID = ?");
             $info_stmt->execute([$aid]);
@@ -274,15 +298,23 @@ if ($module === 'applications' && $action === 'bulk_update_status') {
                     }
                 }
             } elseif ($info) {
+                $reason_suffix = $item_reason !== '' ? " Reason: $item_reason" : '';
                 $notif_title = "Status Update: $status";
                 $notif_msg = $status === 'For Resubmission'
-                    ? "Corrections are required for your {$info['scholarship_name']} application. Open My Applications to update and resubmit."
+                    ? "Corrections are required for your {$info['scholarship_name']} application.$reason_suffix Open My Applications to update and resubmit."
                     : ($status === 'Rejected'
-                        ? "Your application for the {$info['scholarship_name']} was Rejected. You may file an appeal until $appeal_deadline."
+                        ? "Your application for the {$info['scholarship_name']} was Rejected.$reason_suffix You may file an appeal until $appeal_deadline."
                         : "Your application for the {$info['scholarship_name']} has been updated to: $status.");
                 $notif_type = $status === 'Rejected' ? 'danger' : ($status === 'For Resubmission' ? 'warning' : 'info');
                 $pdo->prepare("INSERT INTO notifications (UserID, Title, Message, Type) VALUES (?, ?, ?, ?)")
                     ->execute([$info['UserID'], $notif_title, $notif_msg, $notif_type]);
+                try {
+                    if (!empty($info['Email']) && function_exists('sendScholarshipEmail')) {
+                        sendScholarshipEmail($info['Email'], $info['FirstName'], $info['scholarship_name'], $status, $item_reason);
+                    }
+                } catch (Throwable $me_err) {
+                    error_log('Bulk status email failed: ' . $me_err->getMessage());
+                }
             }
             $updated++;
         } catch (Throwable $e) {

@@ -59,7 +59,7 @@ function configureMailer(PHPMailer $mail, string $from_name): void {
 // ==========================================
 // 1. Scholarship Status Email
 // ==========================================
-function sendScholarshipEmail($to_email, $first_name, $scholarship_name, $status) {
+function sendScholarshipEmail($to_email, $first_name, $scholarship_name, $status, string $reason = '') {
     $mail = new PHPMailer(true);
     try {
         configureMailer($mail, 'TAU ScholarLink');
@@ -68,9 +68,11 @@ function sendScholarshipEmail($to_email, $first_name, $scholarship_name, $status
         $mail->isHTML(true);
         $safe_name = htmlspecialchars((string) $first_name, ENT_QUOTES, 'UTF-8');
         $safe_sch  = htmlspecialchars((string) $scholarship_name, ENT_QUOTES, 'UTF-8');
+        $safe_reason = trim($reason) !== '' ? nl2br(htmlspecialchars(trim($reason), ENT_QUOTES, 'UTF-8')) : '';
         $mail->Subject = "Scholarship Application Update";
         $body = "There has been an update to your application for <strong>$safe_sch</strong>.";
-        
+        $reason_box = '';
+
         if ($status === 'Approved') {
             $mail->Subject = "Congratulations! Scholarship Approved";
             $body = "We are pleased to inform you that your application for <strong>$safe_sch</strong> has been <strong>APPROVED</strong>.";
@@ -80,16 +82,34 @@ function sendScholarshipEmail($to_email, $first_name, $scholarship_name, $status
         } elseif ($status === 'Shortlisted') {
             $mail->Subject = "Great News! You are Shortlisted";
             $body = "You have been <strong>SHORTLISTED</strong> for <strong>$safe_sch</strong>. Please stay tuned for interview details.";
-        } elseif ($status === 'Rejected') {
-            $mail->Subject = "Scholarship Application Update";
-            $body = "Thank you for your interest in <strong>$safe_sch</strong>. We regret to inform you that we cannot move forward with your application at this time.";
+        } elseif ($status === 'For Resubmission') {
+            $mail->Subject = "Action Required: Application Corrections Needed";
+            $body = "Your application for <strong>$safe_sch</strong> requires corrections before it can proceed. Please log in to update and resubmit your requirements.";
+        } elseif ($status === 'Withdrawn') {
+            $mail->Subject = "Scholarship Application Closed — $scholarship_name";
+            $body = "Your application for <strong>$safe_sch</strong> has been closed.";
+        } elseif (in_array($status, ['Rejected', 'Disqualified'], true)) {
+            $mail->Subject = "Scholarship Application Update — $scholarship_name";
+            $body = "Thank you for your interest in <strong>$safe_sch</strong>. We regret to inform you that your application was <strong>" . htmlspecialchars($status, ENT_QUOTES, 'UTF-8') . "</strong>.";
+        }
+
+        if ($safe_reason !== '') {
+            $box_bg = in_array($status, ['Rejected', 'Disqualified'], true) ? '#fef2f2' : '#fffbeb';
+            $box_bd = in_array($status, ['Rejected', 'Disqualified'], true) ? '#fecaca' : '#fde68a';
+            $box_tx = in_array($status, ['Rejected', 'Disqualified'], true) ? '#991b1b' : '#92400e';
+            $reason_box = "
+                <div style='background: $box_bg; border: 1px solid $box_bd; border-radius: 14px; padding: 16px 18px; margin: 16px 0;'>
+                    <p style='margin: 0 0 6px; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 1px; color: $box_tx;'>Reason</p>
+                    <p style='margin: 0; color: $box_tx; line-height: 1.55; font-size: 14px;'>$safe_reason</p>
+                </div>";
         }
 
         $mail->Body = "
             <div style='font-family: Arial, sans-serif; max-width: 600px; margin: auto; border: 1px solid #e2e8f0; border-radius: 24px; padding: 40px;'>
                 <h2 style='color: #2563eb; font-weight: 900;'>Hello, $safe_name!</h2>
                 <p style='color: #475569; line-height: 1.6;'>$body</p>
-                <p style='color: #475569; line-height: 1.6;'>Log in to the portal for more details.</p>
+                $reason_box
+                <p style='color: #475569; line-height: 1.6;'>Log in to the ScholarLink portal for full details and next steps.</p>
             </div>";
 
         $mail->send();
