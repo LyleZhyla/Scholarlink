@@ -508,7 +508,11 @@ if ($applications) {
                                     <button type="button" onclick="triggerScoreModal(<?= (int) $app['ApplicationID'] ?>)" class="h-9 px-4 bg-slate-900 text-white rounded-xl text-[11px] font-black uppercase tracking-widest hover:bg-slate-800 transition-all shadow-sm flex items-center justify-center gap-1.5">
                                         <i class="fas fa-pen"></i> Evaluate
                                     </button>
-                                    <?php if ($active_tab === 'shortlisted'): ?>
+                                    <?php if ($active_tab === 'pending'): ?>
+                                        <button type="button" onclick="openRejectModal('single', <?= (int) $app['ApplicationID'] ?>, <?= htmlspecialchars(json_encode($app['FirstName'] . ' ' . $app['LastName']), ENT_QUOTES) ?>, <?= htmlspecialchars(json_encode($app['ScholarshipName']), ENT_QUOTES) ?>, <?= htmlspecialchars(json_encode($dualAutoReason), ENT_QUOTES) ?>)" class="h-9 w-9 bg-white text-red-500 border border-red-200 rounded-xl flex items-center justify-center hover:bg-red-50 transition-all shadow-sm" title="Reject with Reason">
+                                            <i class="fas fa-times"></i>
+                                        </button>
+                                    <?php elseif ($active_tab === 'shortlisted'): ?>
                                         <form action="../actions/process_crud.php" method="POST" class="m-0 p-0 ml-2 border-l border-slate-200 pl-2 flex gap-2">
                                             <input type="hidden" name="module" value="applications">
                                             <input type="hidden" name="action" value="update_status">

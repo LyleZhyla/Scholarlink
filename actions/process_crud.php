@@ -41,9 +41,10 @@ $allowed_roles = [
     'academic_terms'    => ['Internal_Admin'],
     'renewals'          => ['Internal_Admin', 'Super_Admin'],
     'applications'      => [
-        'score'          => ['External_Admin', 'Super_Admin'],
-        'update_status'  => $all_admins,
-        'final_decision' => $all_admins,
+        'score'              => ['External_Admin', 'Super_Admin'],
+        'update_status'      => $all_admins,
+        'bulk_update_status' => $all_admins,
+        'final_decision'     => $all_admins,
     ],
     'users'             => [
         'create'         => ['Super_Admin'],

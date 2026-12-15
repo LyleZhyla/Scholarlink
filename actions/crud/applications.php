@@ -205,7 +205,7 @@ if ($module === 'applications' && $action === 'update_status') {
         }
     }
     
-    $redirect = safeRedirectUrl($_SERVER['HTTP_REFERER'] ?? '', $_SESSION['role'] === 'Super_Admin' ? '../super_admin/scholarships.php' : '../external_admin/scholarships.php');
+    $redirect = safeRedirectUrl($_SERVER['HTTP_REFERER'] ?? '', manageApplicationsUrl());
     header("Location: " . $redirect);
     exit();
 }
