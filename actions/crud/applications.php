@@ -205,7 +205,7 @@ if ($module === 'applications' && $action === 'update_status') {
         }
     }
     
-    $redirect = safeRedirectUrl($_SERVER['HTTP_REFERER'] ?? '', manageApplicationsUrl());
+    $redirect = safeRedirectUrl($_SERVER['HTTP_REFERER'] ?? '', manageApplicationsUrl(''));
     header("Location: " . $redirect);
     exit();
 }

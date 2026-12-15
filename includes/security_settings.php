@@ -475,9 +475,10 @@ function keepScholarshipScope(): string {
 }
 
 // The signed-in admin's Manage Applications: 'tab=waitlist' picks a tab, 'review=workflow_tasks.php' opens that Evaluation Center tab
-function manageApplicationsUrl(string $query): string {
+function manageApplicationsUrl(string $query = ''): string {
     $folders = ['Internal_Admin' => 'internal_admin', 'External_Admin' => 'external_admin', 'Super_Admin' => 'super_admin'];
-    return '../' . $folders[$_SESSION['role']] . '/manage_applications.php?' . $query;
+    $folder = $folders[$_SESSION['role'] ?? ''] ?? 'super_admin';
+    return '../' . $folder . '/manage_applications.php' . ($query !== '' ? '?' . $query : '');
 }
 
 // Full address for links in emails (e.g. http://192.168.1.36/scholarlink), so they open on the recipient's device.
