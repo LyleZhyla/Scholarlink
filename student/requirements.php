@@ -66,13 +66,13 @@ try {
                     </span>
                 </div>
 
-                <div class="bg-white rounded-[2.5rem] border border-slate-200/60 shadow-sm overflow-hidden transition-all hover:shadow-md">
-                    <table class="w-full text-left no-datatable">
-                        <thead class="bg-slate-900 text-[14px] font-black text-slate-400 uppercase tracking-[0.2em]">
+                <div class="bg-white rounded-[1.5rem] lg:rounded-[2.5rem] border border-slate-200/60 shadow-sm overflow-x-auto transition-all hover:shadow-md">
+                    <table class="w-full text-left no-datatable min-w-[540px]">
+                        <thead class="bg-slate-900 text-xs sm:text-[14px] font-black text-slate-400 uppercase tracking-[0.16em]">
                             <tr>
-                                <th class="p-8 text-white">Requirement Name</th>
-                                <th class="p-8 text-white text-center">Current Status</th>
-                                <th class="p-8 text-white text-center">Actions</th>
+                                <th class="p-4 sm:p-6 lg:p-8 text-white">Requirement Name</th>
+                                <th class="p-4 sm:p-6 lg:p-8 text-white text-center">Current Status</th>
+                                <th class="p-4 sm:p-6 lg:p-8 text-white text-center">Actions</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-50">

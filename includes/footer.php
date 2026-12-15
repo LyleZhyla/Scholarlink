@@ -7,7 +7,7 @@
             const label = link.querySelector('.sidebar-text');
             if (label) link.title = open ? '' : label.textContent.trim();
         });
-        document.querySelectorAll('#main-sidebar .nav-group').forEach(btn => { btn.tabIndex = (open || window.innerWidth <= 768) ? 0 : -1; });
+        document.querySelectorAll('#main-sidebar .nav-group').forEach(btn => { btn.tabIndex = (open || window.innerWidth < 768) ? 0 : -1; });
         document.querySelectorAll('[onclick^="toggleSidebar"]').forEach(btn => {
             btn.setAttribute('aria-expanded', open ? 'true' : 'false');
             btn.setAttribute('aria-label', open ? 'Collapse menu' : 'Expand menu');
@@ -30,13 +30,20 @@
     function toggleSidebar() {
         const isNowExpanded = document.body.classList.toggle('sidebar-expanded');
 
-        // Only save the state to memory if they are on Desktop.
+        // Only save the state to memory if they are on Desktop/Tablet (>= 768px).
         // We want mobile to always default to closed on a new page load!
-        if (window.innerWidth > 768) {
+        if (window.innerWidth >= 768) {
             try { localStorage.setItem('scholarlink_sidebar_expanded', isNowExpanded); } catch (e) {}
         }
         syncSidebarHints();
     }
+
+    // Close mobile drawer with Escape key
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && window.innerWidth < 768 && document.body.classList.contains('sidebar-expanded')) {
+            toggleSidebar();
+        }
+    });
 </script>
 
 <?php
@@ -74,11 +81,12 @@ if ($flash): ?>
     .dataTable-info { color: #64748b; font-size: 0.875rem; font-weight: bold; text-transform: uppercase; letter-spacing: 0.05em; }
     
     /* ✨ RESPONSIVE MOBILE FIXES */
-    .dataTable-top { padding: 1rem 0; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+    .dataTable-container { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .dataTable-top { padding: 1rem 0; display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
     .dataTable-bottom { padding: 1rem 0; display: flex; flex-direction: column-reverse; align-items: center; justify-content: center; gap: 0.75rem; text-align: center; }
     .dataTable-pagination ul { display: flex; flex-wrap: wrap; gap: 0.25rem; justify-content: center; margin: 0; padding: 0; list-style: none; }
     
-    @media (max-width: 768px) {
+    @media (max-width: 767.98px) {
         .dataTable-top, .dataTable-bottom { flex-direction: column; text-align: center; justify-content: center; }
         .dataTable-search { width: 100%; }
         .dataTable-input { width: 100%; text-align: center; }

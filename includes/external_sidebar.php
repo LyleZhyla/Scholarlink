@@ -1,13 +1,17 @@
 <?php require_once __DIR__ . '/theme.php'; ?>
 <?php include 'sidebar_logic.php'; ?>
+<?php renderMobileTopBar('Evaluator'); ?>
 
-<aside id="main-sidebar" class="fixed left-0 top-0 h-full bg-slate-900 text-white py-6 z-[999] flex flex-col border-r border-slate-800 shadow-2xl transition-all duration-300 overflow-hidden">
+<aside id="main-sidebar" class="fixed left-0 top-0 h-full bg-slate-900 text-white py-6 z-[9999] flex flex-col border-r border-slate-800 shadow-2xl transition-all duration-300 overflow-hidden">
     
     <div class="logo-container whitespace-nowrap">
         <div class="hamburger-wrapper">
             <button type="button" onclick="toggleSidebar()" class="relative z-[1000] w-10 h-10 flex items-center justify-center rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-all cursor-pointer shadow-sm">
-                <svg class="w-6 h-6 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg class="w-6 h-6 hidden md:block pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 6h16M4 12h16M4 18h16"></path>
+                </svg>
+                <svg class="w-6 h-6 md:hidden pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"></path>
                 </svg>
             </button>
         </div>
@@ -53,4 +57,4 @@
     </div>
 </aside>
 <?php sidebarMenuScript(); ?>
-<?php themeToggle('top'); // light/dark switch, top-right of every page ?>
+<?php themeToggle('top', 'theme-top-desktop'); // light/dark switch, top-right on desktop; inline in mobile bar ?>

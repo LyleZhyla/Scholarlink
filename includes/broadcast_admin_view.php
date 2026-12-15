@@ -175,7 +175,7 @@ $status_labels = [
             <div class="p-12 text-center text-slate-400 font-bold text-sm">No broadcast announcements have been sent yet.</div>
         <?php else: ?>
             <div class="overflow-x-auto">
-                <table class="w-full text-left text-sm">
+                <table class="no-datatable w-full text-left text-sm min-w-[680px]">
                     <thead class="bg-slate-50 border-b border-slate-100 text-[10px] font-black uppercase tracking-widest text-slate-500">
                         <tr>
                             <th class="px-5 py-3.5">Date</th>

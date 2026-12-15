@@ -184,9 +184,9 @@ switch ($user_role) {
     html.dark #humanChatToggleBtn { border-color: #1e293b !important; }
 </style>
 
-<!-- ✨ UPGRADED ISKO LAUNCHER BUTTON (Fixed Online Dot Position) -->
-<button id="chatbotToggle" data-tour="chatbot" onclick="toggleChatbot()" class="isko-float fixed bottom-6 right-6 bg-slate-900 hover:bg-emerald-600 text-white p-2 pr-6 rounded-full shadow-2xl shadow-slate-900/40 border-2 border-emerald-500/40 flex items-center gap-3.5 hover:scale-105 active:scale-95 transition-all duration-300 z-50 group">
-    <div class="relative w-14 h-14 rounded-full bg-gradient-to-br from-emerald-500 to-teal-700 flex items-center justify-center shadow-md shrink-0">
+<!-- ✨ UPGRADED ISKO LAUNCHER BUTTON (Compact on phones, pill on desktop) -->
+<button id="chatbotToggle" data-tour="chatbot" onclick="toggleChatbot()" class="isko-float fixed bottom-4 right-4 sm:bottom-6 sm:right-6 bg-slate-900 hover:bg-emerald-600 text-white p-1.5 sm:p-2 sm:pr-6 rounded-full shadow-2xl shadow-slate-900/40 border-2 border-emerald-500/40 flex items-center gap-3.5 hover:scale-105 active:scale-95 transition-all duration-300 z-50 group" aria-label="Ask ISKO AI Scholarship Mentor">
+    <div class="relative w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-gradient-to-br from-emerald-500 to-teal-700 flex items-center justify-center shadow-md shrink-0">
         <!-- 🐃 Custom Tamaraw Vector Icon -->
         <svg class="w-10 h-10 text-white group-hover:scale-110 transition-transform" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
             <path d="M50 12L15 26L50 40L85 26L50 12Z" fill="#0F172A" stroke="#34D399" stroke-width="3" stroke-linejoin="round"/>
@@ -209,7 +209,7 @@ switch ($user_role) {
         <!-- Perfectly Positioned Online Pulse Dot -->
         <span class="absolute top-1 right-1 w-3.5 h-3.5 bg-emerald-400 border-2 border-slate-900 rounded-full shadow-md"></span>
     </div>
-    <div class="text-left pr-1">
+    <div class="hidden sm:block text-left pr-1">
         <div class="flex items-center gap-1.5">
             <span class="font-black text-xs uppercase tracking-wider text-white">Ask ISKO</span>
             <span class="px-1.5 py-0.5 text-[8px] font-black uppercase tracking-widest bg-emerald-500/20 text-emerald-300 rounded-md border border-emerald-400/30">AI</span>
@@ -218,8 +218,8 @@ switch ($user_role) {
     </div>
 </button>
 
-<!-- ✨ UPGRADED ISKO CHAT WINDOW -->
-<div id="chatWindow" class="fixed bottom-24 right-6 w-80 sm:w-96 bg-white rounded-[2rem] shadow-2xl border border-slate-200/90 flex flex-col z-50 transform scale-0 opacity-0 pointer-events-none transition-all duration-300 origin-bottom-right overflow-hidden" style="height: 600px; max-height: 85vh;">
+<!-- ✨ UPGRADED ISKO CHAT WINDOW (Full-width safe on phones, sleek floating drawer on tablet/desktop) -->
+<div id="chatWindow" class="fixed bottom-20 sm:bottom-24 left-3 right-3 sm:left-auto sm:right-6 w-auto sm:w-96 bg-white rounded-[1.5rem] sm:rounded-[2rem] shadow-2xl border border-slate-200/90 flex flex-col z-50 transform scale-0 opacity-0 pointer-events-none transition-all duration-300 origin-bottom-right overflow-hidden" style="height: min(600px, calc(100dvh - 6.5rem));">
     
     <!-- Header -->
     <div class="bg-slate-900 p-4 px-5 flex justify-between items-center text-white shadow-md shrink-0 relative overflow-hidden border-b border-emerald-500/30">

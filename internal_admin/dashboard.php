@@ -119,7 +119,7 @@ try {
 }
 ?>
 
-<main class="flex-1 ml-72 p-10 bg-slate-50/50 min-h-screen">
+<main class="flex-1 p-4 sm:p-6 lg:p-10 lg:ml-72 bg-slate-50/50 min-h-screen transition-all duration-300">
     
     <!-- ✨ CURRENT ACADEMIC TERM BANNER (COMMENTED OUT)
     <div class="mb-8 flex items-center justify-between bg-slate-900 text-white p-6 rounded-[2rem] shadow-lg">

@@ -19,7 +19,10 @@
             --sidebar-width: 18rem;
         }
 
+        *, *::before, *::after { box-sizing: border-box; }
+        html { -webkit-text-size-adjust: 100%; }
         body { font-family: 'Plus Jakarta Sans', sans-serif; letter-spacing: -0.02em; overflow-x: hidden; }
+        img, video, canvas { max-width: 100%; }
         
         /* --- DESKTOP FRAMEWORK --- */
         aside#main-sidebar { 
@@ -40,6 +43,8 @@
         main {
             margin-left: var(--sidebar-width) !important; 
             width: calc(100vw - var(--sidebar-width));
+            min-width: 0;
+            max-width: 100%;
         }
         /* Same speed and curve as the sidebar, so their edges move together. main[class] outranks the pages' own
            Tailwind "transition-all duration-300", which made the content lag behind the sidebar */
@@ -117,7 +122,7 @@
         /* Collapsed to icons there are no titles to click, so every icon stays; the tour also needs every item */
         body.nav-show-all .nav-group-items.is-closed { grid-template-rows: 1fr; }
         body.nav-show-all .nav-group-items.is-closed .nav-group-inner { visibility: visible; }
-        @media (min-width: 769px) {
+        @media (min-width: 768px) {
             body:not(.sidebar-expanded) .nav-group-items.is-closed { grid-template-rows: 1fr; }
             body:not(.sidebar-expanded) .nav-group-items.is-closed .nav-group-inner { visibility: visible; }
         }
@@ -144,20 +149,26 @@
         }
 
         /* ==========================================
-           MOBILE OPTIMIZATION (SLIDING DRAWER)
+           MOBILE & SMALL TABLET OPTIMIZATION (< 768px)
            ========================================== */
-        @media (max-width: 768px) {
+        .overflow-x-auto { -webkit-overflow-scrolling: touch; }
+
+        @media (max-width: 767.98px) {
             :root { --sidebar-width: 0px; }
             
             main {
-                width: 100vw !important;
+                width: 100% !important;
                 margin-left: 0 !important;
-                padding-top: 5.5rem !important; /* Makes room for the new mobile top bar */
+                padding: 5.25rem 1rem 5.5rem 1rem !important; /* Room for fixed mobile top bar + bottom ISKO button */
+            }
+            main header h2 {
+                font-size: clamp(1.5rem, 6vw, 2.25rem);
+                line-height: 1.15;
             }
 
             /* Turn sidebar into a hidden drawer */
             aside#main-sidebar {
-                width: 18rem !important;
+                width: min(18rem, 85vw) !important;
                 transform: translateX(-100%);
                 z-index: 9999;
             }
@@ -176,12 +187,25 @@
                 opacity: 1 !important;
                 transform: none !important;
             }
-            .brand-text { opacity: 1 !important; }
+            .brand-text {
+                position: static !important;
+                opacity: 1 !important;
+                transform: none !important;
+            }
             aside#main-sidebar .nav-group { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: calc(100% - 16px); height: auto; padding: 8px 10px; margin: 8px 8px 2px; background: none; border-radius: 10px; cursor: pointer; pointer-events: auto; }
             .nav-group span { opacity: 1; }
             .nav-group svg { display: block; }
-            .nav-link { width: 100%; justify-content: flex-start; }
-            .nav-link > .icon-box { width: 4.5rem; }
+            .nav-link { width: calc(100% - 1rem); justify-content: flex-start; gap: 0.75rem; padding: 0 0.75rem !important; }
+            .nav-link > .icon-box { width: 2.5rem; }
+
+            /* Keep modal cards comfortably inside mobile viewports */
+            [id$="Modal"] { padding: 0.75rem !important; }
+            [id$="Modal"] > div { max-height: 92dvh; overflow-y: auto; border-radius: 1.5rem !important; }
+        }
+
+        /* Tablet / compact laptop comfort (768px - 1024px) */
+        @media (min-width: 768px) and (max-width: 1024px) {
+            main { padding: 1.5rem !important; }
         }
 
         /* Shown inside the Evaluation Center modal (includes/review_center.php): only the page's content */
@@ -212,7 +236,7 @@
 <script>
     // Apply the remembered open/closed sidebar now (not at the end of the page), so it doesn't slide on every page load
     try {
-        if (window.innerWidth > 768 && localStorage.getItem('scholarlink_sidebar_expanded') === 'true') document.body.classList.add('sidebar-expanded');
+        if (window.innerWidth >= 768 && localStorage.getItem('scholarlink_sidebar_expanded') === 'true') document.body.classList.add('sidebar-expanded');
     } catch (e) {}
     // Animations back on once the first frame has been drawn
     requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove('sb-preload')));

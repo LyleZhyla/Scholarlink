@@ -106,7 +106,7 @@ $all_requirements = $req_stmt->fetchAll(PDO::FETCH_COLUMN);
 
 ?>
 
-<main class="flex-1 ml-72 p-10 bg-slate-50/50 min-h-screen">
+<main class="flex-1 p-4 sm:p-6 lg:p-10 lg:ml-72 bg-slate-50/50 min-h-screen transition-all duration-300">
     <header class="mb-10">
         <h2 class="text-4xl font-black text-slate-900 tracking-tight">My Document Vault</h2>
         <p class="text-slate-500 font-medium mt-1">Upload once, apply anywhere. Manage your reusable requirements here.</p>

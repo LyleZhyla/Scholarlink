@@ -40,7 +40,7 @@ try {
 }
 ?>
 
-<main class="flex-1 ml-72 p-10 bg-slate-50/50 min-h-screen">
+<main class="flex-1 p-4 sm:p-6 lg:p-10 lg:ml-72 bg-slate-50/50 min-h-screen transition-all duration-300">
     <header class="flex justify-between items-center mb-10">
         <div>
             <h2 class="text-4xl font-black text-slate-900 tracking-tight">Student Profile</h2>
