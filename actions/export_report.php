@@ -46,15 +46,23 @@ if ($format !== 'html') {
 $empty_word = ($report['type'] ?? '') === 'applicants' ? 'applicants' : 'scholars';
 
 // =====================================================================
-// EXCEL: one sheet per section (one per scholarship for "all scholarships") + Summary
+// EXCEL: clean cross-app .xlsx (LibreOffice Calc, Microsoft Excel, Google Sheets, WPS)
 // =====================================================================
 if ($format === 'xlsx') {
     $book = new Spreadsheet();
+    $book->getProperties()
+        ->setCreator('TAU ScholarLink')
+        ->setLastModifiedBy($default_signatory ?: 'TAU ScholarLink')
+        ->setTitle($report['title'])
+        ->setSubject('Tarlac Agricultural University Scholarship Report');
+    $book->getDefaultStyle()->getFont()->setName('Arial')->setSize(10);
+    $book->getDefaultStyle()->getAlignment()->setVertical(Alignment::VERTICAL_CENTER);
     $book->removeSheetByIndex(0);
+
     $used_names = ['summary' => true];
     $tabs = [];   // [sheet name, scholarship, rows] for the Summary's list of tabs
 
-    // Tab names: Excel allows 31 characters, unique, without []:*?/\ — long names are shortened word by word, not cut off
+    // Tab names: Excel/Calc allow 31 characters, unique, without []:*?/\ — long names are shortened word by word
     $sheet_name = function (string $full) use (&$used_names): string {
         $name = trim(preg_replace('/\s+/', ' ', preg_replace('/[\[\]:*?\/\\\\]/', '', $full))) ?: 'Report';
         $short = ['/\bScholarships?\b/i' => 'Sch.', '/\bPrograms?\b/i' => 'Prog.', '/\bFoundation\b/i' => 'Fdn.', '/\bIncorporated\b/i' => 'Inc.',
@@ -72,134 +80,381 @@ if ($format === 'xlsx') {
         return $name;
     };
 
+    $center_cols  = ['no', 'sex', 'age', 'college', 'year_level', 'gwa', 'min_gwa', 'units', 'zip', 'status', 'date_applied', 'academic_year', 'semester', 'score', 'slots', 'scholars', 'remaining', 'applicants', 'deadline'];
+    $int_cols     = ['no', 'age', 'units', 'slots', 'scholars', 'remaining', 'applicants'];
+    $currency_cols = ['award'];
+    $decimal_cols  = ['gwa', 'min_gwa', 'score'];
+    $col_bounds = [
+        'no' => [6, 7], 'sex' => [8, 10], 'age' => [7, 8], 'college' => [9, 11],
+        'gwa' => [9, 11], 'min_gwa' => [10, 12], 'units' => [8, 10], 'score' => [10, 12],
+        'student_id' => [15, 18], 'year_level' => [12, 15], 'status' => [13, 18],
+        'date_applied' => [13, 15], 'deadline' => [13, 15], 'birthdate' => [13, 15],
+        'award' => [14, 18], 'contact' => [15, 18], 'zip' => [9, 11],
+        'full_name' => [24, 34], 'program' => [24, 36], 'scholarship' => [24, 36],
+        'sponsor' => [20, 32], 'email' => [24, 34], 'address' => [26, 42],
+        'rejection_reason' => [26, 42], 'multi_grant' => [22, 38], 'programs' => [26, 42],
+    ];
+    $thin_border_color = 'CBD5E1';
+
     $sections = $report['sections'] ?: [['title' => $report['title'], 'subtitle' => '', 'prepared_by' => '', 'columns' => [['key' => 'none', 'label' => 'Result']], 'rows' => [], 'scholarship' => null]];
     foreach ($sections as $section) {
-        // Tab: the scholarship's name, or what the report lists ("Pending Scholarship Applicants")
         $name = $sheet_name($section['scholarship']['Name'] ?? preg_replace('/^List of (All )?/i', '', explode(' — ', $section['title'])[0]));
         $tabs[] = [$name, $section['scholarship']['Name'] ?? $section['title'], count($section['rows'])];
 
         $sheet = $book->createSheet();
         $sheet->setTitle($name);
+        $sheet->setShowGridlines(true);
         $col_count = max(1, count($section['columns']));
         $last_col = Coordinate::stringFromColumnIndex($col_count);
 
+        // Letterhead block with explicit row heights (prevents collapsed merged rows in LibreOffice Calc)
         $header = [
-            ['Republic of the Philippines', 10, false],
-            ['TARLAC AGRICULTURAL UNIVERSITY', 14, true],
-            ['Office of Student Services and Development · Camiling, Tarlac', 10, false],
-            ['', 6, false],
-            [mb_strtoupper($section['title']), 13, true],
+            ['Republic of the Philippines', 9.5, false, '475569', 16],
+            ['TARLAC AGRICULTURAL UNIVERSITY', 14, true, '0B3D2A', 22],
+            ['Office of Student Services and Development · Camiling, Tarlac', 9.5, false, '475569', 16],
+            ['', 6, false, '475569', 8],
+            [mb_strtoupper($section['title']), 12.5, true, '0F172A', 21],
         ];
-        if ($section['subtitle'] !== '') $header[] = [$section['subtitle'], 11, true];
-        $header[] = [$filters_line . '   ·   Generated ' . $generated, 9, false];
+        if ($section['subtitle'] !== '') $header[] = [$section['subtitle'], 10.5, true, '1E293B', 18];
+        $header[] = [$filters_line . '   ·   Generated ' . $generated, 9, false, '64748B', 16];
 
         $row = 1;
-        foreach ($header as [$text, $size, $bold]) {
+        foreach ($header as [$text, $size, $bold, $rgb, $height]) {
             $sheet->setCellValue("A$row", $text);
-            $sheet->mergeCells("A$row:$last_col$row");
-            $sheet->getStyle("A$row")->getFont()->setSize($size)->setBold($bold);
-            $sheet->getStyle("A$row")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            if ($col_count > 1) $sheet->mergeCells("A$row:$last_col$row");
+            $sheet->getStyle("A$row")->applyFromArray([
+                'font' => ['name' => 'Arial', 'size' => $size, 'bold' => $bold, 'color' => ['rgb' => $rgb]],
+                'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER],
+            ]);
+            $sheet->getRowDimension($row)->setRowHeight($height);
             $row++;
         }
+        // Subtle green rule under letterhead
+        $sheet->getStyle("A" . ($row - 1) . ":$last_col" . ($row - 1))->getBorders()->getBottom()
+            ->setBorderStyle(Border::BORDER_MEDIUM)->getColor()->setRGB('0B3D2A');
+        $sheet->getRowDimension($row)->setRowHeight(8);
         $row++;
 
+        // Table Header Row
         $head_row = $row;
-        foreach ($section['columns'] as $i => $c) $sheet->setCellValue(Coordinate::stringFromColumnIndex($i + 1) . $row, $c['label']);
-        $sheet->getStyle("A$row:$last_col$row")->applyFromArray([
-            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
+        $col_max_lens = [];
+        foreach ($section['columns'] as $i => $c) {
+            $col_letter = Coordinate::stringFromColumnIndex($i + 1);
+            $sheet->setCellValue($col_letter . $row, $c['label']);
+            $col_max_lens[$i] = mb_strlen((string) $c['label']);
+        }
+        $sheet->getStyle("A$head_row:$last_col$head_row")->applyFromArray([
+            'font' => ['name' => 'Arial', 'size' => 9.5, 'bold' => true, 'color' => ['rgb' => 'FFFFFF']],
             'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '0B3D2A']],
             'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER, 'wrapText' => true],
+            'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => '0B3D2A']]],
         ]);
+        $sheet->getRowDimension($head_row)->setRowHeight(28);
+
+        // Pre-compute clean column widths from actual values before setting row heights
         foreach ($section['rows'] as $r) {
-            $row++;
             foreach ($section['columns'] as $i => $c) {
-                $sheet->setCellValueExplicit(Coordinate::stringFromColumnIndex($i + 1) . $row, (string) ($r[$c['key']] ?? ''), DataType::TYPE_STRING);
+                $len = mb_strlen(trim((string) ($r[$c['key']] ?? '')));
+                if ($len > $col_max_lens[$i]) $col_max_lens[$i] = $len;
             }
         }
+        $col_widths = [];
+        foreach ($section['columns'] as $i => $c) {
+            $key = $c['key'];
+            [$minW, $maxW] = $col_bounds[$key] ?? [12, 30];
+            $measured = max($minW, min($maxW, (int) ceil($col_max_lens[$i] * 1.15) + 4));
+            $col_widths[$i] = $measured;
+            $sheet->getColumnDimension(Coordinate::stringFromColumnIndex($i + 1))->setWidth($measured);
+        }
+
+        // Data Rows (with typed numerics, clean wrapping, zebra striping, and explicit heights for LibreOffice)
+        $data_start = $head_row + 1;
+        foreach ($section['rows'] as $idx => $r) {
+            $row++;
+            $max_lines = 1;
+            foreach ($section['columns'] as $i => $c) {
+                $key = $c['key'];
+                $cell_ref = Coordinate::stringFromColumnIndex($i + 1) . $row;
+                $raw = (string) ($r[$key] ?? '');
+                $clean_num = str_replace(',', '', trim($raw));
+
+                if (in_array($key, $int_cols, true) && $clean_num !== '' && is_numeric($clean_num)) {
+                    $sheet->setCellValueExplicit($cell_ref, (int) $clean_num, DataType::TYPE_NUMERIC);
+                    $sheet->getStyle($cell_ref)->getNumberFormat()->setFormatCode('#,##0');
+                } elseif (in_array($key, $currency_cols, true) && $clean_num !== '' && is_numeric($clean_num)) {
+                    $sheet->setCellValueExplicit($cell_ref, (float) $clean_num, DataType::TYPE_NUMERIC);
+                    $sheet->getStyle($cell_ref)->getNumberFormat()->setFormatCode('#,##0.00');
+                } elseif (in_array($key, $decimal_cols, true) && $clean_num !== '' && is_numeric($clean_num)) {
+                    $sheet->setCellValueExplicit($cell_ref, (float) $clean_num, DataType::TYPE_NUMERIC);
+                    $sheet->getStyle($cell_ref)->getNumberFormat()->setFormatCode('0.00');
+                } else {
+                    $sheet->setCellValueExplicit($cell_ref, $raw, DataType::TYPE_STRING);
+                }
+
+                // Estimate wrapped lines so LibreOffice Calc never clips multi-line cells
+                $avail = max(8, $col_widths[$i] - 3);
+                $lines = 0;
+                foreach (explode("\n", $raw) as $seg) {
+                    $lines += max(1, (int) ceil(mb_strlen($seg) / $avail));
+                }
+                if ($lines > $max_lines) $max_lines = $lines;
+            }
+            $sheet->getRowDimension($row)->setRowHeight(max(20, min(72, $max_lines * 15 + 6)));
+            if ($idx % 2 === 1) {
+                $sheet->getStyle("A$row:$last_col$row")->getFill()
+                    ->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('F4F9F6');
+            }
+        }
+
         if (!$section['rows']) {
             $row++;
             $sheet->setCellValue("A$row", 'No records match the selected filters.');
-            $sheet->mergeCells("A$row:$last_col$row");
+            if ($col_count > 1) $sheet->mergeCells("A$row:$last_col$row");
+            $sheet->getStyle("A$row:$last_col$row")->applyFromArray([
+                'font' => ['italic' => true, 'color' => ['rgb' => '64748B']],
+                'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER],
+            ]);
+            $sheet->getRowDimension($row)->setRowHeight(26);
         }
-        $sheet->getStyle("A$head_row:$last_col$row")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN);
-        $sheet->freezePane('A' . ($head_row + 1));
-        foreach (range(1, $col_count) as $i) $sheet->getColumnDimension(Coordinate::stringFromColumnIndex($i))->setAutoSize(true);
+        $data_end = $row;
 
+        // Data table borders & per-column horizontal alignment (applied by range for speed & compact XML)
+        if ($data_end >= $data_start) {
+            $sheet->getStyle("A$data_start:$last_col$data_end")->applyFromArray([
+                'font' => ['name' => 'Arial', 'size' => 9.5, 'color' => ['rgb' => '0F172A']],
+                'alignment' => ['vertical' => Alignment::VERTICAL_CENTER, 'wrapText' => true],
+                'borders' => [
+                    'allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => $thin_border_color]],
+                    'outline'    => ['borderStyle' => Border::BORDER_MEDIUM, 'color' => ['rgb' => '0B3D2A']],
+                ],
+            ]);
+            foreach ($section['columns'] as $i => $c) {
+                $col_letter = Coordinate::stringFromColumnIndex($i + 1);
+                $align = in_array($c['key'], $currency_cols, true)
+                    ? Alignment::HORIZONTAL_RIGHT
+                    : (in_array($c['key'], $center_cols, true) ? Alignment::HORIZONTAL_CENTER : Alignment::HORIZONTAL_LEFT);
+                $sheet->getStyle("{$col_letter}{$data_start}:{$col_letter}{$data_end}")
+                    ->getAlignment()->setHorizontal($align);
+            }
+        }
+
+        // Enable AutoFilter & freeze header row
+        if ($section['rows']) {
+            $sheet->setAutoFilter("A$head_row:$last_col$data_end");
+        }
+        $sheet->freezePane('A' . ($head_row + 1));
+
+        // Clean Total & Signatory Footer
         $row += 2;
-        $sheet->setCellValue("A$row", 'Total: ' . count($section['rows']));
-        $sheet->getStyle("A$row")->getFont()->setBold(true);
+        $sheet->setCellValue("A$row", 'Total Records: ' . number_format(count($section['rows'])));
+        if ($col_count > 1) $sheet->mergeCells("A$row:" . Coordinate::stringFromColumnIndex(min(3, $col_count)) . $row);
+        $sheet->getStyle("A$row")->applyFromArray([
+            'font' => ['name' => 'Arial', 'size' => 10, 'bold' => true, 'color' => ['rgb' => '0B3D2A']],
+        ]);
+        $sheet->getRowDimension($row)->setRowHeight(20);
+
         $row += 2;
         $sheet->setCellValue("A$row", 'Prepared by:');
-        $sheet->setCellValue('A' . ($row + 2), $section['prepared_by'] ?: $default_signatory);
-        $sheet->getStyle('A' . ($row + 2))->getFont()->setBold(true);
-        // Way back to the list of tabs when there are several scholarships
+        $sheet->getStyle("A$row")->getFont()->setSize(9.5)->getColor()->setRGB('475569');
+        $sheet->getRowDimension($row)->setRowHeight(16);
+
+        $sig_row = $row + 2;
+        $sig_end = Coordinate::stringFromColumnIndex(min(3, $col_count));
+        $sheet->setCellValue("A$sig_row", $section['prepared_by'] ?: $default_signatory);
+        if ($col_count > 1) $sheet->mergeCells("A$sig_row:$sig_end$sig_row");
+        $sheet->getStyle("A$sig_row:$sig_end$sig_row")->applyFromArray([
+            'font' => ['name' => 'Arial', 'size' => 10, 'bold' => true, 'color' => ['rgb' => '0F172A']],
+            'borders' => ['top' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => '0F172A']]],
+        ]);
+        $sheet->getRowDimension($sig_row)->setRowHeight(20);
+
         if (count($sections) > 1) {
-            $sheet->setCellValue('A' . ($row + 4), '← Back to Summary');
-            $sheet->getCell('A' . ($row + 4))->getHyperlink()->setUrl("sheet://'Summary'!A1");
-            $sheet->getStyle('A' . ($row + 4))->getFont()->setUnderline(true)->getColor()->setRGB('1D4ED8');
+            $back_row = $sig_row + 2;
+            $sheet->setCellValue("A$back_row", '← Back to Summary');
+            $sheet->getCell("A$back_row")->getHyperlink()->setUrl("sheet://'Summary'!A1");
+            $sheet->getStyle("A$back_row")->getFont()->setUnderline(true)->setBold(true)->getColor()->setRGB('1D4ED8');
+            $sheet->getRowDimension($back_row)->setRowHeight(18);
         }
 
+        // Cross-app Print / Page Setup (setFitToPage(true) is required for LibreOffice Calc!)
         $setup = $sheet->getPageSetup();
-        $setup->setOrientation(PageSetup::ORIENTATION_LANDSCAPE)->setFitToWidth(1)->setFitToHeight(0);
-        $setup->setRowsToRepeatAtTopByStartAndEnd($head_row, $head_row);
+        $setup->setOrientation(PageSetup::ORIENTATION_LANDSCAPE)
+              ->setPaperSize($col_count > 11 ? PageSetup::PAPERSIZE_LEGAL : PageSetup::PAPERSIZE_A4)
+              ->setFitToPage(true)
+              ->setFitToWidth(1)
+              ->setFitToHeight(0)
+              ->setHorizontalCentered(true)
+              ->setRowsToRepeatAtTopByStartAndEnd($head_row, $head_row);
+        $sheet->getPageMargins()->setTop(0.45)->setBottom(0.45)->setLeft(0.35)->setRight(0.35)->setHeader(0.2)->setFooter(0.2);
+        $sheet->getHeaderFooter()->setOddFooter('&LTAU ScholarLink · ' . str_replace('&', '&&', $section['title']) . '&RPage &P of &N');
     }
 
     if ($report['summary'] || !empty($report['empty_scholarships']) || count($sections) > 1) {
         $sum = $book->createSheet();
         $sum->setTitle('Summary');
-        $sum->setCellValue('A1', 'SUMMARY — ' . mb_strtoupper($report['title']));
-        $sum->getStyle('A1')->getFont()->setBold(true)->setSize(12);
-        $sum->setCellValue('A2', $filters_line . '   ·   Total records: ' . $total_rows);
-        $r = 4;
+        $sum->setShowGridlines(true);
+
+        $sum_cols = count($sections) > 1 ? 'C' : 'B';
+        $sum->setCellValue('A1', 'TARLAC AGRICULTURAL UNIVERSITY — REPORT SUMMARY');
+        $sum->mergeCells("A1:{$sum_cols}1");
+        $sum->getStyle("A1:{$sum_cols}1")->applyFromArray([
+            'font' => ['name' => 'Arial', 'size' => 13, 'bold' => true, 'color' => ['rgb' => 'FFFFFF']],
+            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '0B3D2A']],
+            'alignment' => ['horizontal' => Alignment::HORIZONTAL_LEFT, 'vertical' => Alignment::VERTICAL_CENTER, 'indent' => 1],
+        ]);
+        $sum->getRowDimension(1)->setRowHeight(28);
+
+        $sum->setCellValue('A2', mb_strtoupper($report['title']));
+        $sum->mergeCells("A2:{$sum_cols}2");
+        $sum->getStyle("A2:{$sum_cols}2")->applyFromArray([
+            'font' => ['name' => 'Arial', 'size' => 10.5, 'bold' => true, 'color' => ['rgb' => '0F172A']],
+            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'F1F5F9']],
+            'alignment' => ['horizontal' => Alignment::HORIZONTAL_LEFT, 'vertical' => Alignment::VERTICAL_CENTER, 'indent' => 1],
+        ]);
+        $sum->getRowDimension(2)->setRowHeight(22);
+
+        $sum->setCellValue('A3', $filters_line . '   ·   Total records: ' . number_format($total_rows) . '   ·   Generated ' . $generated);
+        $sum->mergeCells("A3:{$sum_cols}3");
+        $sum->getStyle("A3:{$sum_cols}3")->applyFromArray([
+            'font' => ['name' => 'Arial', 'size' => 9, 'color' => ['rgb' => '475569']],
+            'alignment' => ['horizontal' => Alignment::HORIZONTAL_LEFT, 'vertical' => Alignment::VERTICAL_CENTER, 'indent' => 1],
+            'borders' => ['bottom' => ['borderStyle' => Border::BORDER_MEDIUM, 'color' => ['rgb' => '0B3D2A']]],
+        ]);
+        $sum->getRowDimension(3)->setRowHeight(19);
+        $sum->getRowDimension(4)->setRowHeight(10);
+
+        $r = 5;
+        $max_a = 38;
+        $max_c = 22;
 
         // One tab per scholarship: list them, each name opens its tab
         if (count($sections) > 1) {
-            $sum->setCellValue("A$r", 'Scholarship (click to open its tab)');
+            $sum->setCellValue("A$r", 'Scholarship (click to open tab)');
             $sum->setCellValue("B$r", 'Records');
-            $sum->setCellValue("C$r", 'Tab');
-            $sum->getStyle("A$r:C$r")->applyFromArray(['font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']], 'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '0B3D2A']]]);
+            $sum->setCellValue("C$r", 'Sheet Tab');
+            $sum->getStyle("A$r:C$r")->applyFromArray([
+                'font' => ['name' => 'Arial', 'size' => 9.5, 'bold' => true, 'color' => ['rgb' => 'FFFFFF']],
+                'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '0B3D2A']],
+                'alignment' => ['horizontal' => Alignment::HORIZONTAL_LEFT, 'vertical' => Alignment::VERTICAL_CENTER],
+            ]);
+            $sum->getStyle("B$r")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+            $sum->getRowDimension($r)->setRowHeight(24);
             $start = $r;
-            foreach ($tabs as [$tab, $full, $count]) {
+            foreach ($tabs as $idx => [$tab, $full, $count]) {
                 $r++;
                 $sum->setCellValueExplicit("A$r", $full, DataType::TYPE_STRING);
                 $sum->getCell("A$r")->getHyperlink()->setUrl("sheet://'" . str_replace("'", "''", $tab) . "'!A1");
                 $sum->getStyle("A$r")->getFont()->setUnderline(true)->getColor()->setRGB('1D4ED8');
-                $sum->setCellValue("B$r", $count);
+                $sum->setCellValueExplicit("B$r", (int) $count, DataType::TYPE_NUMERIC);
+                $sum->getStyle("B$r")->getNumberFormat()->setFormatCode('#,##0');
+                $sum->getStyle("B$r")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
                 $sum->setCellValueExplicit("C$r", $tab, DataType::TYPE_STRING);
+                $sum->getStyle("C$r")->getFont()->getColor()->setRGB('475569');
+                $sum->getRowDimension($r)->setRowHeight(20);
+                if ($idx % 2 === 1) {
+                    $sum->getStyle("A$r:C$r")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('F4F9F6');
+                }
+                $max_a = max($max_a, mb_strlen($full) + 4);
+                $max_c = max($max_c, mb_strlen($tab) + 4);
             }
-            $sum->getStyle("A$start:C$r")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN);
-            $sum->getColumnDimension('C')->setAutoSize(true);
+            $r++;
+            $sum->setCellValue("A$r", 'Total Across All Scholarships');
+            $sum->setCellValueExplicit("B$r", (int) $total_rows, DataType::TYPE_NUMERIC);
+            $sum->setCellValue("C$r", count($tabs) . ' sheet(s)');
+            $sum->getStyle("A$r:C$r")->applyFromArray([
+                'font' => ['bold' => true, 'color' => ['rgb' => '0B3D2A']],
+                'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'E2EFDA']],
+            ]);
+            $sum->getStyle("B$r")->getNumberFormat()->setFormatCode('#,##0');
+            $sum->getStyle("B$r")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+            $sum->getRowDimension($r)->setRowHeight(22);
+            $sum->getStyle("A$start:C$r")->getBorders()->applyFromArray([
+                'allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => $thin_border_color]],
+                'outline'    => ['borderStyle' => Border::BORDER_MEDIUM, 'color' => ['rgb' => '0B3D2A']],
+            ]);
             $r += 2;
         }
+
         foreach ($report['summary'] as $dimension => $counts) {
             $sum->setCellValue("A$r", "By $dimension");
             $sum->setCellValue("B$r", 'Count');
-            $sum->getStyle("A$r:B$r")->applyFromArray(['font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']], 'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '198754']]]);
+            $sum->getStyle("A$r:B$r")->applyFromArray([
+                'font' => ['name' => 'Arial', 'size' => 9.5, 'bold' => true, 'color' => ['rgb' => 'FFFFFF']],
+                'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '198754']],
+                'alignment' => ['horizontal' => Alignment::HORIZONTAL_LEFT, 'vertical' => Alignment::VERTICAL_CENTER],
+            ]);
+            $sum->getStyle("B$r")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+            $sum->getRowDimension($r)->setRowHeight(23);
             $start = $r;
+            $idx = 0;
             foreach ($counts as $value => $count) {
                 $r++;
-                $sum->setCellValueExplicit("A$r", (string) $value, DataType::TYPE_STRING);
-                $sum->setCellValue("B$r", $count);
+                $val_str = (string) $value;
+                $sum->setCellValueExplicit("A$r", $val_str, DataType::TYPE_STRING);
+                $sum->setCellValueExplicit("B$r", (int) $count, DataType::TYPE_NUMERIC);
+                $sum->getStyle("B$r")->getNumberFormat()->setFormatCode('#,##0');
+                $sum->getStyle("B$r")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+                $sum->getRowDimension($r)->setRowHeight(19);
+                if ($idx % 2 === 1) {
+                    $sum->getStyle("A$r:B$r")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('F4F9F6');
+                }
+                $max_a = max($max_a, mb_strlen($val_str) + 4);
+                $idx++;
             }
             $r++;
             $sum->setCellValue("A$r", 'Total');
-            $sum->setCellValue("B$r", array_sum($counts));
-            $sum->getStyle("A$r:B$r")->getFont()->setBold(true);
-            $sum->getStyle("A$start:B$r")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN);
+            $sum->setCellValueExplicit("B$r", (int) array_sum($counts), DataType::TYPE_NUMERIC);
+            $sum->getStyle("A$r:B$r")->applyFromArray([
+                'font' => ['bold' => true, 'color' => ['rgb' => '0B3D2A']],
+                'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'E2EFDA']],
+            ]);
+            $sum->getStyle("B$r")->getNumberFormat()->setFormatCode('#,##0');
+            $sum->getStyle("B$r")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+            $sum->getRowDimension($r)->setRowHeight(21);
+            $sum->getStyle("A$start:B$r")->getBorders()->applyFromArray([
+                'allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => $thin_border_color]],
+                'outline'    => ['borderStyle' => Border::BORDER_MEDIUM, 'color' => ['rgb' => '198754']],
+            ]);
             $r += 2;
         }
+
         if (!empty($report['empty_scholarships'])) {
-            $sum->setCellValue("A$r", 'Scholarships with no ' . $empty_word . ' for these filters');
-            $sum->getStyle("A$r")->getFont()->setBold(true);
-            foreach ($report['empty_scholarships'] as $name) { $r++; $sum->setCellValue("A$r", $name); }
+            $sum->setCellValue("A$r", 'Scholarships with no ' . $empty_word . ' for these filters (' . count($report['empty_scholarships']) . ')');
+            $sum->mergeCells("A$r:{$sum_cols}$r");
+            $sum->getStyle("A$r:{$sum_cols}$r")->applyFromArray([
+                'font' => ['bold' => true, 'size' => 9.5, 'color' => ['rgb' => '475569']],
+                'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'F8FAFC']],
+            ]);
+            $sum->getRowDimension($r)->setRowHeight(21);
+            foreach ($report['empty_scholarships'] as $ename) {
+                $r++;
+                $sum->setCellValueExplicit("A$r", '• ' . $ename, DataType::TYPE_STRING);
+                $sum->getStyle("A$r")->getFont()->setSize(9)->getColor()->setRGB('64748B');
+                $sum->getRowDimension($r)->setRowHeight(18);
+                $max_a = max($max_a, mb_strlen($ename) + 6);
+            }
         }
-        $sum->getColumnDimension('A')->setAutoSize(true);
-        $sum->getColumnDimension('B')->setWidth(12);
-        // With one tab per scholarship, the Summary (their list) comes first
+
+        $sum->getColumnDimension('A')->setWidth(min(56, max(36, $max_a)));
+        $sum->getColumnDimension('B')->setWidth(14);
+        if (count($sections) > 1) $sum->getColumnDimension('C')->setWidth(min(34, max(20, $max_c)));
+        $sum->freezePane('A5');
+
+        $sum_setup = $sum->getPageSetup();
+        $sum_setup->setOrientation(PageSetup::ORIENTATION_PORTRAIT)
+                  ->setPaperSize(PageSetup::PAPERSIZE_A4)
+                  ->setFitToPage(true)
+                  ->setFitToWidth(1)
+                  ->setFitToHeight(0)
+                  ->setHorizontalCentered(true);
+        $sum->getPageMargins()->setTop(0.5)->setBottom(0.5)->setLeft(0.5)->setRight(0.5);
+        $sum->getHeaderFooter()->setOddFooter('&LTAU ScholarLink · Summary&RPage &P of &N');
+
         if (count($sections) > 1) $book->setIndexByName('Summary', 0);
     }
     $book->setActiveSheetIndex(0);
 
+    while (ob_get_level() > 0) ob_end_clean();
     header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     header('Content-Disposition: attachment; filename="' . $file_base . '.xlsx"');
     header('Cache-Control: max-age=0');
