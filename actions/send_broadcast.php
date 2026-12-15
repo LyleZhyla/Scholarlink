@@ -138,44 +138,74 @@ try {
     $broadcast_id = (int) $pdo->lastInsertId();
     $pdo->commit();
 
+    $emails_queued = 0;
     if ($send_email) {
-        try {
-            require_once '../includes/email_config.php';
-            $safe_title = htmlspecialchars($title, ENT_QUOTES, 'UTF-8');
-            $safe_body = nl2br(htmlspecialchars($message, ENT_QUOTES, 'UTF-8'));
+        require_once '../includes/mail_queue.php';
+        $safe_title = htmlspecialchars($title, ENT_QUOTES, 'UTF-8');
+        $safe_body = nl2br(htmlspecialchars($message, ENT_QUOTES, 'UTF-8'));
+        $use_queue = canRunBackgroundMailWorker();
+
+        if ($use_queue) {
             foreach ($recipients as $r) {
                 if (empty($r['Email']) || !filter_var($r['Email'], FILTER_VALIDATE_EMAIL)) continue;
-                try {
-                    $mail = new \PHPMailer\PHPMailer\PHPMailer(true);
-                    configureMailer($mail, 'TAU ScholarLink');
-                    $mail->addAddress($r['Email'], trim(($r['FirstName'] ?? '') . ' ' . ($r['LastName'] ?? '')));
-                    $mail->isHTML(true);
-                    $mail->Subject = '[TAU ScholarLink] ' . $title;
-                    $safe_first = htmlspecialchars((string) ($r['FirstName'] ?? 'Student'), ENT_QUOTES, 'UTF-8');
-                    $mail->Body = "<div style='font-family:Arial,sans-serif;max-width:600px;margin:auto;border:1px solid #e2e8f0;border-radius:18px;padding:28px;'>"
-                        . "<p style='font-size:12px;font-weight:bold;color:#15803d;text-transform:uppercase;letter-spacing:1px;margin:0 0 8px;'>TAU ScholarLink Announcement</p>"
-                        . "<h2 style='color:#0f172a;margin:0 0 14px;'>$safe_title</h2>"
-                        . "<p style='color:#334155;'>Hello, <strong>$safe_first</strong>,</p>"
-                        . "<div style='color:#334155;line-height:1.6;'>$safe_body</div>"
-                        . "<hr style='border:none;border-top:1px solid #e2e8f0;margin:20px 0;'>"
-                        . "<p style='font-size:11px;color:#64748b;margin:0;'>Tarlac Agricultural University · Office of Student Services and Development</p></div>";
-                    $mail->AltBody = "TAU ScholarLink Announcement: $title\n\n$message";
-                    $mail->send();
-                    $emails_sent++;
-                } catch (Throwable $me_err) {
-                    error_log('Broadcast email failed for ' . $r['Email'] . ': ' . $me_err->getMessage());
+                $safe_first = htmlspecialchars((string) ($r['FirstName'] ?? 'Student'), ENT_QUOTES, 'UTF-8');
+                $html = "<div style='font-family:Arial,sans-serif;max-width:600px;margin:auto;border:1px solid #e2e8f0;border-radius:18px;padding:28px;'>"
+                    . "<p style='font-size:12px;font-weight:bold;color:#15803d;text-transform:uppercase;letter-spacing:1px;margin:0 0 8px;'>TAU ScholarLink Announcement</p>"
+                    . "<h2 style='color:#0f172a;margin:0 0 14px;'>$safe_title</h2>"
+                    . "<p style='color:#334155;'>Hello, <strong>$safe_first</strong>,</p>"
+                    . "<div style='color:#334155;line-height:1.6;'>$safe_body</div>"
+                    . "<hr style='border:none;border-top:1px solid #e2e8f0;margin:20px 0;'>"
+                    . "<p style='font-size:11px;color:#64748b;margin:0;'>Tarlac Agricultural University · Office of Student Services and Development</p></div>";
+                $text = "TAU ScholarLink Announcement: $title\n\n$message";
+                if (queueHtmlEmail($pdo, $r['Email'], trim(($r['FirstName'] ?? '') . ' ' . ($r['LastName'] ?? '')), '[TAU ScholarLink] ' . $title, $html, $text, $broadcast_id)) {
+                    $emails_queued++;
                 }
             }
-            if ($emails_sent > 0) {
-                $pdo->prepare("UPDATE broadcast_announcements SET EmailsSent = ? WHERE BroadcastID = ?")->execute([$emails_sent, $broadcast_id]);
+            if ($emails_queued > 0) scheduleMailQueueWorker();
+        } else {
+            // Sync fallback reusing a single SMTPKeepAlive connection
+            try {
+                require_once '../includes/email_config.php';
+                $mail = new \PHPMailer\PHPMailer\PHPMailer(true);
+                configureMailer($mail, 'TAU ScholarLink');
+                $mail->SMTPKeepAlive = true;
+                $mail->isHTML(true);
+                $mail->Subject = '[TAU ScholarLink] ' . $title;
+                $mail->AltBody = "TAU ScholarLink Announcement: $title\n\n$message";
+                foreach ($recipients as $r) {
+                    if (empty($r['Email']) || !filter_var($r['Email'], FILTER_VALIDATE_EMAIL)) continue;
+                    try {
+                        $mail->clearAllRecipients();
+                        $mail->addAddress($r['Email'], trim(($r['FirstName'] ?? '') . ' ' . ($r['LastName'] ?? '')));
+                        $safe_first = htmlspecialchars((string) ($r['FirstName'] ?? 'Student'), ENT_QUOTES, 'UTF-8');
+                        $mail->Body = "<div style='font-family:Arial,sans-serif;max-width:600px;margin:auto;border:1px solid #e2e8f0;border-radius:18px;padding:28px;'>"
+                            . "<p style='font-size:12px;font-weight:bold;color:#15803d;text-transform:uppercase;letter-spacing:1px;margin:0 0 8px;'>TAU ScholarLink Announcement</p>"
+                            . "<h2 style='color:#0f172a;margin:0 0 14px;'>$safe_title</h2>"
+                            . "<p style='color:#334155;'>Hello, <strong>$safe_first</strong>,</p>"
+                            . "<div style='color:#334155;line-height:1.6;'>$safe_body</div>"
+                            . "<hr style='border:none;border-top:1px solid #e2e8f0;margin:20px 0;'>"
+                            . "<p style='font-size:11px;color:#64748b;margin:0;'>Tarlac Agricultural University · Office of Student Services and Development</p></div>";
+                        $mail->send();
+                        $emails_sent++;
+                    } catch (Throwable $me_err) {
+                        error_log('Broadcast email failed for ' . $r['Email'] . ': ' . $me_err->getMessage());
+                    }
+                }
+                try { $mail->smtpClose(); } catch (Throwable $e) {}
+                if ($emails_sent > 0) {
+                    $pdo->prepare("UPDATE broadcast_announcements SET EmailsSent = ? WHERE BroadcastID = ?")->execute([$emails_sent, $broadcast_id]);
+                }
+            } catch (Throwable $e) {
+                error_log('Broadcast SMTP setup error: ' . $e->getMessage());
             }
-        } catch (Throwable $e) {
-            error_log('Broadcast SMTP setup error: ' . $e->getMessage());
         }
     }
 
-    logAudit($pdo, $me, 'Broadcast Announcement Sent', "Sent \"$title\" to $inserted student(s)" . ($send_email ? " ($emails_sent email(s) sent)" : '') . '.');
-    $_SESSION['success'] = "Announcement sent to $inserted student" . ($inserted === 1 ? '' : 's') . ($send_email ? " ($emails_sent email" . ($emails_sent === 1 ? '' : 's') . " delivered)." : '.');
+    $email_note = $send_email
+        ? ($emails_queued > 0 ? " ($emails_queued email" . ($emails_queued === 1 ? '' : 's') . " queued for background delivery)" : " ($emails_sent email" . ($emails_sent === 1 ? '' : 's') . " sent)")
+        : '';
+    logAudit($pdo, $me, 'Broadcast Announcement Sent', "Sent \"$title\" to $inserted student(s)$email_note.");
+    $_SESSION['success'] = "Announcement sent to $inserted student" . ($inserted === 1 ? '' : 's') . ($email_note ? " —" . ltrim($email_note) . '.' : '.');
 } catch (Throwable $e) {
     if ($pdo->inTransaction()) $pdo->rollBack();
     error_log('Broadcast error: ' . $e->getMessage());

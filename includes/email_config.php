@@ -59,59 +59,26 @@ function configureMailer(PHPMailer $mail, string $from_name): void {
 // ==========================================
 // 1. Scholarship Status Email
 // ==========================================
-function sendScholarshipEmail($to_email, $first_name, $scholarship_name, $status, string $reason = '') {
+function sendScholarshipEmail($to_email, $first_name, $scholarship_name, $status, string $reason = '', bool $force_sync = false) {
+    require_once __DIR__ . '/mail_queue.php';
+    $content = buildScholarshipEmailContent((string) $first_name, (string) $scholarship_name, (string) $status, $reason);
+
+    // Non-blocking fast path during web requests: enqueue to DB (~1ms) and deliver via KeepAlive CLI worker
+    if (!$force_sync && PHP_SAPI !== 'cli' && isset($GLOBALS['pdo']) && $GLOBALS['pdo'] instanceof PDO && canRunBackgroundMailWorker()) {
+        if (queueHtmlEmail($GLOBALS['pdo'], (string) $to_email, (string) $first_name, $content['subject'], $content['html'], $content['text'])) {
+            scheduleMailQueueWorker();
+            return true;
+        }
+    }
+
     $mail = new PHPMailer(true);
     try {
         configureMailer($mail, 'TAU ScholarLink');
         $mail->addAddress($to_email, $first_name);
-
         $mail->isHTML(true);
-        $safe_name = htmlspecialchars((string) $first_name, ENT_QUOTES, 'UTF-8');
-        $safe_sch  = htmlspecialchars((string) $scholarship_name, ENT_QUOTES, 'UTF-8');
-        $safe_reason = trim($reason) !== '' ? nl2br(htmlspecialchars(trim($reason), ENT_QUOTES, 'UTF-8')) : '';
-        $mail->Subject = "Scholarship Application Update";
-        $body = "There has been an update to your application for <strong>$safe_sch</strong>.";
-        $reason_box = '';
-
-        if ($status === 'Approved') {
-            $mail->Subject = "Congratulations! Scholarship Approved";
-            $body = "We are pleased to inform you that your application for <strong>$safe_sch</strong> has been <strong>APPROVED</strong>.";
-        } elseif ($status === 'Under Review') {
-            $mail->Subject = "Update: Application Under Review";
-            $body = "Your application for <strong>$safe_sch</strong> is now being <strong>EVALUATED</strong> by our committee.";
-        } elseif ($status === 'Shortlisted') {
-            $mail->Subject = "Great News! You are Shortlisted";
-            $body = "You have been <strong>SHORTLISTED</strong> for <strong>$safe_sch</strong>. Please stay tuned for interview details.";
-        } elseif ($status === 'For Resubmission') {
-            $mail->Subject = "Action Required: Application Corrections Needed";
-            $body = "Your application for <strong>$safe_sch</strong> requires corrections before it can proceed. Please log in to update and resubmit your requirements.";
-        } elseif ($status === 'Withdrawn') {
-            $mail->Subject = "Scholarship Application Closed — $scholarship_name";
-            $body = "Your application for <strong>$safe_sch</strong> has been closed.";
-        } elseif (in_array($status, ['Rejected', 'Disqualified'], true)) {
-            $mail->Subject = "Scholarship Application Update — $scholarship_name";
-            $body = "Thank you for your interest in <strong>$safe_sch</strong>. We regret to inform you that your application was <strong>" . htmlspecialchars($status, ENT_QUOTES, 'UTF-8') . "</strong>.";
-        }
-
-        if ($safe_reason !== '') {
-            $box_bg = in_array($status, ['Rejected', 'Disqualified'], true) ? '#fef2f2' : '#fffbeb';
-            $box_bd = in_array($status, ['Rejected', 'Disqualified'], true) ? '#fecaca' : '#fde68a';
-            $box_tx = in_array($status, ['Rejected', 'Disqualified'], true) ? '#991b1b' : '#92400e';
-            $reason_box = "
-                <div style='background: $box_bg; border: 1px solid $box_bd; border-radius: 14px; padding: 16px 18px; margin: 16px 0;'>
-                    <p style='margin: 0 0 6px; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 1px; color: $box_tx;'>Reason</p>
-                    <p style='margin: 0; color: $box_tx; line-height: 1.55; font-size: 14px;'>$safe_reason</p>
-                </div>";
-        }
-
-        $mail->Body = "
-            <div style='font-family: Arial, sans-serif; max-width: 600px; margin: auto; border: 1px solid #e2e8f0; border-radius: 24px; padding: 40px;'>
-                <h2 style='color: #2563eb; font-weight: 900;'>Hello, $safe_name!</h2>
-                <p style='color: #475569; line-height: 1.6;'>$body</p>
-                $reason_box
-                <p style='color: #475569; line-height: 1.6;'>Log in to the ScholarLink portal for full details and next steps.</p>
-            </div>";
-
+        $mail->Subject = $content['subject'];
+        $mail->Body    = $content['html'];
+        $mail->AltBody = $content['text'];
         $mail->send();
         return true;
     } catch (Exception $e) {

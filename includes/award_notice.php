@@ -220,15 +220,22 @@ function awardNoticeForApplication(PDO $pdo, int $application_id): ?array {
 }
 
 // Called whenever an application becomes Approved: portal notification + email with the notice attached
-// Returns whether the email went out: true sent, false failed, null when the student has no email address
+// Uses async background queueing during web requests so approving 1 or 50 scholars is instantaneous.
 function notifyAwardee(PDO $pdo, int $application_id): ?bool {
     try {
-        $copy = awardNoticeForApplication($pdo, $application_id);
-        if (!$copy) return null;
-        $app = $copy['app'];
-        $name = awardDisplayName($copy['scholarship'], $copy['notice']);
-        $deadline = $copy['notice']['SubmissionDeadline'] ? ' on or before ' . date('F j, Y', strtotime($copy['notice']['SubmissionDeadline'])) : '';
-        $count = count($copy['notice']['Requirements']);
+        $stmt = $pdo->prepare("
+            SELECT a.ApplicationID, a.ScholarshipID, a.Status, u.UserID, u.FirstName, u.LastName, u.Email
+            FROM application a JOIN users u ON u.UserID = a.UserID
+            WHERE a.ApplicationID = ?
+        ");
+        $stmt->execute([$application_id]);
+        $app = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$app || $app['Status'] !== 'Approved' || !($scholarship = awardScholarship($pdo, (int) $app['ScholarshipID']))) return null;
+
+        $notice = getAwardNotice($pdo, (int) $app['ScholarshipID']);
+        $name = awardDisplayName($scholarship, $notice);
+        $deadline = $notice['SubmissionDeadline'] ? ' on or before ' . date('F j, Y', strtotime($notice['SubmissionDeadline'])) : '';
+        $count = count($notice['Requirements']);
 
         $msg = "Congratulations! Your application for the $name has been officially Approved."
              . ($count ? " Please submit the $count additional requirement" . ($count > 1 ? 's' : '') . " listed in your Approval Notice$deadline." : '')
@@ -237,6 +244,16 @@ function notifyAwardee(PDO $pdo, int $application_id): ?bool {
             ->execute([$app['UserID'], 'Application Approved! 🏆', $msg]);
 
         if (empty($app['Email'])) return null;
+
+        // Fast async path: defer PDF rendering + SMTP delivery to the background KeepAlive worker
+        require_once __DIR__ . '/mail_queue.php';
+        if (PHP_SAPI !== 'cli' && queueAwardNoticeEmail($pdo, $application_id, (string) $app['Email'], trim(($app['FirstName'] ?? '') . ' ' . ($app['LastName'] ?? '')))) {
+            return true;
+        }
+
+        // Sync fallback (CLI or environments where background spawning is disabled)
+        $copy = awardNoticeForApplication($pdo, $application_id);
+        if (!$copy) return null;
         require_once __DIR__ . '/email_config.php';
         return function_exists('sendAwardNoticeEmail')
             && (bool) sendAwardNoticeEmail($app['Email'], $app['FirstName'], $name, $copy['notice'], $copy['pdf'], $copy['filename']);

@@ -234,6 +234,7 @@ $need = [
     ['broadcast_announcements', null, '2026-12-15_announcements_and_presets.sql'],
     ['report_presets', null, '2026-12-15_announcements_and_presets.sql'],
     ['application', 'RejectionReason', '2026-12-15_application_rejection_reason.sql'],
+    ['email_queue', null, '2026-12-15_email_queue.sql'],
 ];
 $missing = [];
 foreach ($need as [$table, $column, $migration]) {
