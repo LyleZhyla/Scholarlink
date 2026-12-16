@@ -45,6 +45,11 @@ select.ss-native-hidden {
     box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.14);
 }
 
+.ss-wrap.ss-invalid .ss-control {
+    border-color: #dc2626 !important;
+    box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.16) !important;
+}
+
 .ss-wrap.ss-disabled .ss-control {
     opacity: 0.6;
     cursor: not-allowed;

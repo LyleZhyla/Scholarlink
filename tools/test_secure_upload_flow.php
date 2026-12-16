@@ -3,7 +3,7 @@ if (PHP_SAPI !== 'cli') { http_response_code(403); exit('Forbidden'); }
 require __DIR__ . '/../includes/db_connect.php';
 require_once __DIR__ . '/../includes/application_lifecycle.php';
 
-$app = $pdo->query("SELECT a.ApplicationID,a.UserID,a.ScholarshipID,dr.RequirementID FROM application a JOIN document_requirement dr ON dr.ScholarshipID=a.ScholarshipID ORDER BY a.ApplicationID DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+$app = $pdo->query("SELECT a.ApplicationID,a.UserID,a.ScholarshipID,dr.RequirementID FROM application a JOIN document_requirement dr ON dr.ScholarshipID=a.ScholarshipID WHERE EXISTS (SELECT 1 FROM user_vault uv WHERE uv.UserID=a.UserID) ORDER BY a.ApplicationID DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
 if (!$app) { fwrite(STDERR, "No application fixture is available.\n"); exit(1); }
 
 $vaults = $pdo->prepare('SELECT VaultID,FilePath,OriginalFileName FROM user_vault WHERE UserID=? ORDER BY VaultID');

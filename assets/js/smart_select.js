@@ -198,9 +198,13 @@
         if (cls.includes('field-input') || (!hasExplicitWidth && select.style.width === '100%')) {
             wrap.style.width = '100%';
         } else if (!hasExplicitWidth) {
-            // Preserve natural compact width for inline selects (e.g. 5/10/20/All, Status, Year)
-            const natural = measuredWidth > 0 ? Math.ceil(measuredWidth) + 22 : 120;
-            wrap.style.width = Math.max(82, Math.min(natural, 320)) + 'px';
+            if (measuredWidth > 0) {
+                // Preserve natural compact width for visible inline selects (e.g. 5/10/20/All, Status, Year)
+                wrap.style.width = Math.max(82, Math.min(Math.ceil(measuredWidth) + 22, 320)) + 'px';
+            } else {
+                // Select was inside a hidden modal on load: let it flex naturally when shown
+                wrap.style.minWidth = '140px';
+            }
         }
     }
 
@@ -245,10 +249,13 @@
             input.setAttribute('aria-label', select.getAttribute('aria-label'));
         }
 
-        // Match padding inside input & ghost so text aligns identically
-        const padTop = computed.paddingTop || '0.5rem';
-        const padBottom = computed.paddingBottom || '0.5rem';
-        const padLeft = computed.paddingLeft || '0.75rem';
+        // Match padding inside input & ghost so text aligns identically (with safe fallback for hidden modals)
+        const rawPadTop = computed.paddingTop;
+        const rawPadBottom = computed.paddingBottom;
+        const rawPadLeft = computed.paddingLeft;
+        const padTop = (rawPadTop && rawPadTop !== '0px') ? rawPadTop : '0.5rem';
+        const padBottom = (rawPadBottom && rawPadBottom !== '0px') ? rawPadBottom : '0.5rem';
+        const padLeft = (rawPadLeft && rawPadLeft !== '0px') ? rawPadLeft : '0.75rem';
         input.style.padding = `${padTop} 0.25rem ${padBottom} ${padLeft}`;
         ghost.style.padding = `${padTop} 0.25rem ${padBottom} ${padLeft}`;
 
@@ -549,6 +556,8 @@
         function selectItem(item) {
             const prev = nativeValueDesc.get.call(select);
             nativeValueDesc.set.call(select, item.value);
+            input.setCustomValidity('');
+            wrap.classList.remove('ss-invalid');
             isTyping = false;
             closeMenu();
             syncDisplay();
@@ -586,6 +595,7 @@
             if (!isOpen) return;
             isOpen = false;
             isTyping = false;
+            input.setCustomValidity('');
             if (activeInstance === instance) activeInstance = null;
             wrap.classList.remove('ss-open');
             input.setAttribute('aria-expanded', 'false');
@@ -605,6 +615,8 @@
 
         input.addEventListener('input', () => {
             isTyping = true;
+            input.setCustomValidity('');
+            wrap.classList.remove('ss-invalid');
             if (!isOpen) openMenu(false);
             renderList(input.value);
             positionMenu();
@@ -677,14 +689,26 @@
             }
         });
 
-        // Stay synchronized when native select changes programmatically or form resets
+        // Stay synchronized when native select changes programmatically, fails required validation, or form resets
         select.addEventListener('change', () => {
+            input.setCustomValidity('');
+            wrap.classList.remove('ss-invalid');
             readOptions();
             syncDisplay();
+        });
+        select.addEventListener('invalid', e => {
+            e.preventDefault();
+            wrap.classList.add('ss-invalid');
+            input.setCustomValidity('Please select an item from the list.');
+            input.focus();
+            openMenu(false);
+            input.reportValidity();
         });
         if (select.form) {
             select.form.addEventListener('reset', () => {
                 setTimeout(() => {
+                    input.setCustomValidity('');
+                    wrap.classList.remove('ss-invalid');
                     readOptions();
                     syncDisplay();
                 }, 0);
