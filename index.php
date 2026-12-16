@@ -2,6 +2,7 @@
 session_start();
 require 'includes/db_connect.php';
 require_once 'includes/scholarship_categories.php';
+require_once 'includes/colleges.php';
 
 // Fetch CMS Content
 $cms = [];
@@ -196,7 +197,7 @@ if ($is_logged_in && ($_SESSION['role'] ?? '') === 'Student') {
         if ($row = $prof->fetch(PDO::FETCH_ASSOC)) {
             $my_profile = [
                 'name' => (string) $row['FirstName'],
-                'program' => $row['ProgramID'] ? (string) (int) $row['ProgramID'] : '',
+                'program' => $row['ProgramID'] ? ('program:' . (int) $row['ProgramID']) : '',
                 'programName' => (string) ($row['ProgramName'] ?? ''),
                 'year' => (string) ($row['YearLevel'] ?? ''),
                 'gwa' => $row['GPA'] !== null && (float) $row['GPA'] > 0 ? number_format((float) $row['GPA'], 2) : '',
@@ -842,11 +843,8 @@ if ($is_logged_in) {
                 </div>
                 <div class="field">
                     <i class="fas fa-graduation-cap"></i>
-                    <select id="matchProgram" class="field-input" onchange="runSmartMatch()" aria-label="Program">
-                        <option value="all">All Programs</option>
-                        <?php foreach ($all_programs as $prog_id => $prog): ?>
-                            <option value="<?= (int) $prog_id ?>"><?= htmlspecialchars($prog) ?></option>
-                        <?php endforeach; ?>
+                    <select id="matchProgram" class="field-input" onchange="runSmartMatch()" aria-label="College or Program">
+                        <?= renderCollegeProgramOptions($pdo, '', [], 'All Colleges & Programs') ?>
                     </select>
                 </div>
                 <div class="field">
@@ -956,8 +954,9 @@ if ($is_logged_in) {
                                 'open' => strtolower($sch['Status'] ?? 'Active') === 'active',
                                 'applied' => isset($applied_applications[$sch['ScholarshipID']]) ? (int) $applied_applications[$sch['ScholarshipID']] : null,
                                 // For the filter bar
-                                'search' => strtolower($sch['Name'] ?? ''),
+                                'search' => strtolower(trim(($sch['Name'] ?? '') . ' ' . ($sch['Description'] ?? '') . ' ' . ($sch['ScholarshipType'] ?? '') . ' ' . implode(' ', $eligible_programs[$sch['ScholarshipID']] ?? []))),
                                 'programIds' => array_keys($eligible_programs[$sch['ScholarshipID']] ?? []),   // empty = all programs
+                                'colleges' => array_values(array_unique(array_map('collegeCodeForProgram', $eligible_programs[$sch['ScholarshipID']] ?? []))),
                                 'yearKey' => (string) ($sch['YearLevel'] ?? ''),
                                 'gwaNum' => is_numeric($sch['MinimumGWA'] ?? null) ? (float) $sch['MinimumGWA'] : 5.0,
                                 'minUnits' => stripos($sch['Name'] ?? '', 'academic scholars - partial') !== false ? 12 : (stripos($sch['Name'] ?? '', 'academic scholars - full') !== false ? 15 : 0),
@@ -1403,19 +1402,29 @@ if ($is_logged_in) {
             const val = id => (document.getElementById(id) ? document.getElementById(id).value : '');
             const search = val('searchInput').trim().toLowerCase();
             const category = val('matchCategory') || 'all';
-            const program = val('matchProgram') || 'all';
+            const program = val('matchProgram') || '';
             const year = val('matchYear') || 'all';
             const gwa = parseFloat(val('matchGwa'));
             const units = parseInt(val('matchUnits'));
 
-            return HERO_DATA.filter(s =>
-                (search === '' || s.search.includes(search))
-                && (category === 'all' || s.category === category)
-                && (program === 'all' || !s.programIds.length || s.programIds.includes(Number(program)))
-                && (year === 'all' || s.yearKey === '' || s.yearKey.split(',').map(y => y.trim()).includes(year))   // e.g. "2nd Year, 4th Year"
-                && (isNaN(gwa) || gwa <= s.gwaNum)
-                && (isNaN(units) || s.minUnits === 0 || units >= s.minUnits)
-            ).map(s => s.id);
+            return HERO_DATA.filter(s => {
+                let matchProg = true;
+                if (program.startsWith('college:')) {
+                    const code = program.slice(8);
+                    matchProg = !s.programIds.length || (Array.isArray(s.colleges) && s.colleges.includes(code));
+                } else if (program.startsWith('program:')) {
+                    const pid = Number(program.slice(8));
+                    matchProg = !s.programIds.length || s.programIds.includes(pid);
+                } else if (program !== '' && program !== 'all') {
+                    matchProg = !s.programIds.length || s.programIds.includes(Number(program));
+                }
+                return (search === '' || s.search.includes(search))
+                    && (category === 'all' || s.category === category)
+                    && matchProg
+                    && (year === 'all' || s.yearKey === '' || s.yearKey.split(',').map(y => y.trim()).includes(year))   // e.g. "2nd Year, 4th Year"
+                    && (isNaN(gwa) || gwa <= s.gwaNum)
+                    && (isNaN(units) || s.minUnits === 0 || units >= s.minUnits);
+            }).map(s => s.id);
         }
 
         function runSmartMatch() {
@@ -1428,7 +1437,7 @@ if ($is_logged_in) {
             document.getElementById('matchGwa').value = '';
             document.getElementById('matchUnits').value = '';
             document.getElementById('matchCategory').value = 'all';
-            document.getElementById('matchProgram').value = 'all';
+            document.getElementById('matchProgram').value = '';
             document.getElementById('matchYear').value = 'all';
             runSmartMatch();
         }

@@ -13,6 +13,7 @@ requireAuditUnlock();
 include '../includes/db_connect.php'; 
 
 // --- REBUILD FILTER PARAMETERS (the same filters as the Audit Logs screen) ---
+$filter_q          = trim((string) ($_GET['q'] ?? ''));
 $filter_role       = isset(AUDIT_ROLE_LABELS[$_GET['role'] ?? '']) ? $_GET['role'] : '';
 $filter_user_name  = trim((string) ($_GET['user'] ?? ''));     // part of the name, as typed on screen
 $filter_action_txt = trim((string) ($_GET['action'] ?? ''));   // part of the action, as typed on screen
@@ -20,6 +21,8 @@ $filter_user       = $_GET['user_id'] ?? '';
 $filter_action     = $_GET['action_type'] ?? '';
 $filter_month      = $_GET['month'] ?? '';
 $filter_date       = $_GET['date'] ?? '';
+$filter_date_from  = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($_GET['date_from'] ?? '')) ? $_GET['date_from'] : '';
+$filter_date_to    = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($_GET['date_to'] ?? '')) ? $_GET['date_to'] : '';
 $filter_time_start = $_GET['time_start'] ?? '';
 $filter_time_end   = $_GET['time_end'] ?? '';
 
@@ -60,6 +63,10 @@ if (!empty($filter_action)) {
     $query .= " AND al.ActionPerformed = :action_type";
     $params['action_type'] = $filter_action;
 }
+if ($filter_q !== '') {
+    $query .= " AND (al.Description LIKE :q_txt OR al.ActionPerformed LIKE :q_txt OR al.IPAddress LIKE :q_txt OR CONCAT(COALESCE(u.FirstName,''), ' ', COALESCE(u.LastName,'')) LIKE :q_txt)";
+    $params['q_txt'] = '%' . $filter_q . '%';
+}
 if (!empty($filter_month)) {
     $query .= " AND DATE_FORMAT(al.ActionDate, '%Y-%m') = :month";
     $params['month'] = $filter_month;
@@ -67,6 +74,14 @@ if (!empty($filter_month)) {
 if (!empty($filter_date)) {
     $query .= " AND DATE(al.ActionDate) = :date";
     $params['date'] = $filter_date;
+}
+if ($filter_date_from !== '') {
+    $query .= " AND DATE(al.ActionDate) >= :date_from";
+    $params['date_from'] = $filter_date_from;
+}
+if ($filter_date_to !== '') {
+    $query .= " AND DATE(al.ActionDate) <= :date_to";
+    $params['date_to'] = $filter_date_to;
 }
 // Start and end time work on their own too (the screen allows either)
 if (!empty($filter_time_start)) {
@@ -80,11 +95,13 @@ if (!empty($filter_time_end)) {
 
 // Shown on the report so it is clear what it covers
 $filter_summary = array_filter([
+    $filter_q !== '' ? 'Keyword: "' . $filter_q . '"' : '',
     $filter_role !== '' ? 'User type: ' . AUDIT_ROLE_LABELS[$filter_role] : '',
     $filter_user_name !== '' ? 'User: "' . $filter_user_name . '"' : '',
     $filter_action_txt !== '' ? 'Action: "' . $filter_action_txt . '"' : '',
     $filter_month !== '' ? 'Month: ' . $filter_month : '',
     $filter_date !== '' ? 'Date: ' . $filter_date : '',
+    ($filter_date_from !== '' || $filter_date_to !== '') ? 'Range: ' . ($filter_date_from ?: '…') . ' to ' . ($filter_date_to ?: '…') : '',
     $filter_time_start !== '' ? 'From ' . $filter_time_start : '',
     $filter_time_end !== '' ? 'Until ' . $filter_time_end : '',
 ]);
@@ -111,7 +128,7 @@ try {
         .report-header h1 { margin: 0; font-size: 24px; color: #0f172a; text-transform: uppercase; letter-spacing: 2px; }
         .report-header p { margin: 5px 0 0 0; font-size: 14px; color: #64748b; }
         .meta-data { margin-bottom: 20px; font-size: 12px; display: flex; justify-content: space-between; color: #475569; }
-        table { w-full; width: 100%; border-collapse: collapse; font-size: 12px; }
+        table { width: 100%; border-collapse: collapse; font-size: 12px; }
         th { background-color: #f1f5f9; padding: 12px; text-align: left; font-weight: bold; border-bottom: 2px solid #cbd5e1; text-transform: uppercase; letter-spacing: 1px; }
         td { padding: 12px; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
         .action-badge { font-weight: bold; color: #0f172a; }

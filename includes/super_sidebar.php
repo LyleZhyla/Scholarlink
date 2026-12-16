@@ -38,6 +38,7 @@
             ],
             'System' => [
                 ['logs.php',                '🧾', 'Logs'],
+                ['mail_queue.php',          '📬', 'Email Queue'],
                 ['security.php',            '🛡️', 'Security'],
                 ['privacy_lifecycle.php',   '🔐', 'Privacy Lifecycle'],
                 ['chatbot_cache.php',       '🤖', 'ISKO AI Cache'],

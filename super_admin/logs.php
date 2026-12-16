@@ -24,14 +24,17 @@ include '../includes/header.php';
 include '../includes/super_sidebar.php';
 
 // --- SERVER-SIDE FILTERS & PAGINATION (unlocks full audit history, not just latest 500) ---
-foreach (['role', 'user', 'action', 'month', 'date', 'time_start', 'time_end', 'per', 'page'] as $k) {
+foreach (['q', 'role', 'user', 'action', 'month', 'date', 'date_from', 'date_to', 'time_start', 'time_end', 'per', 'page'] as $k) {
     if (isset($_GET[$k]) && !is_string($_GET[$k])) unset($_GET[$k]);
 }
+$filter_q          = trim((string) ($_GET['q'] ?? ''));
 $filter_role       = isset(AUDIT_ROLE_LABELS[$_GET['role'] ?? '']) ? $_GET['role'] : '';
 $filter_user       = trim((string) ($_GET['user'] ?? ''));
 $filter_action     = trim((string) ($_GET['action'] ?? ''));
 $filter_month      = preg_match('/^\d{4}-\d{2}$/', (string) ($_GET['month'] ?? '')) ? $_GET['month'] : '';
 $filter_date       = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($_GET['date'] ?? '')) ? $_GET['date'] : '';
+$filter_date_from  = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($_GET['date_from'] ?? '')) ? $_GET['date_from'] : '';
+$filter_date_to    = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($_GET['date_to'] ?? '')) ? $_GET['date_to'] : '';
 $filter_time_start = preg_match('/^\d{2}:\d{2}$/', (string) ($_GET['time_start'] ?? '')) ? $_GET['time_start'] : '';
 $filter_time_end   = preg_match('/^\d{2}:\d{2}$/', (string) ($_GET['time_end'] ?? '')) ? $_GET['time_end'] : '';
 
@@ -60,6 +63,10 @@ if ($filter_action !== '') {
     $where[] = 'l.ActionPerformed LIKE :action_txt';
     $params['action_txt'] = '%' . $filter_action . '%';
 }
+if ($filter_q !== '') {
+    $where[] = "(l.Description LIKE :q_txt OR l.ActionPerformed LIKE :q_txt OR l.IPAddress LIKE :q_txt OR CONCAT(COALESCE(u.FirstName,''), ' ', COALESCE(u.LastName,'')) LIKE :q_txt)";
+    $params['q_txt'] = '%' . $filter_q . '%';
+}
 if ($filter_month !== '') {
     $where[] = "DATE_FORMAT(l.ActionDate, '%Y-%m') = :month";
     $params['month'] = $filter_month;
@@ -67,6 +74,14 @@ if ($filter_month !== '') {
 if ($filter_date !== '') {
     $where[] = 'DATE(l.ActionDate) = :date';
     $params['date'] = $filter_date;
+}
+if ($filter_date_from !== '') {
+    $where[] = 'DATE(l.ActionDate) >= :date_from';
+    $params['date_from'] = $filter_date_from;
+}
+if ($filter_date_to !== '') {
+    $where[] = 'DATE(l.ActionDate) <= :date_to';
+    $params['date_to'] = $filter_date_to;
 }
 if ($filter_time_start !== '') {
     $where[] = "TIME_FORMAT(l.ActionDate, '%H:%i') >= :time_start";
@@ -126,11 +141,14 @@ try {
 }
 
 $active_filters = array_filter([
+    'q'          => $filter_q,
     'role'       => $filter_role,
     'user'       => $filter_user,
     'action'     => $filter_action,
     'month'      => $filter_month,
     'date'       => $filter_date,
+    'date_from'  => $filter_date_from,
+    'date_to'    => $filter_date_to,
     'time_start' => $filter_time_start,
     'time_end'   => $filter_time_end,
 ], fn($v) => $v !== '');
@@ -181,7 +199,11 @@ $showing_end = $total_logs > 0 ? min($offset + count($logs), $total_logs) : 0;
     <form method="GET" id="logsFilterForm" class="bg-white p-5 lg:p-6 rounded-[1.75rem] border border-slate-200 shadow-sm mb-6">
         <input type="hidden" name="per" value="<?= htmlspecialchars($per_raw) ?>">
         <div class="flex flex-col gap-4">
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-3">
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div class="md:col-span-2">
+                    <label class="block text-[11px] font-black text-slate-500 uppercase tracking-widest mb-1.5">Keyword / Description / IP</label>
+                    <input type="search" name="q" value="<?= htmlspecialchars($filter_q) ?>" placeholder="Search details, scholarship, student, or IP address..." autocomplete="off" class="w-full h-11 bg-slate-50 border border-slate-200 px-3.5 rounded-xl font-semibold text-sm text-slate-700 outline-none focus:border-blue-500">
+                </div>
                 <div>
                     <label class="block text-[11px] font-black text-slate-500 uppercase tracking-widest mb-1.5">User Type</label>
                     <select name="role" onchange="this.form.submit()" class="w-full h-11 bg-slate-50 border border-slate-200 px-3 rounded-xl font-bold text-sm text-slate-700 outline-none focus:border-blue-500 cursor-pointer">
@@ -193,7 +215,18 @@ $showing_end = $total_logs > 0 ? min($offset + count($logs), $total_logs) : 0;
                         <?php endforeach; ?>
                     </select>
                 </div>
+                <div>
+                    <label class="block text-[11px] font-black text-slate-500 uppercase tracking-widest mb-1.5">Action</label>
+                    <input type="text" name="action" value="<?= htmlspecialchars($filter_action) ?>" list="actionsList" placeholder="Search action..." autocomplete="off" class="w-full h-11 bg-slate-50 border border-slate-200 px-3.5 rounded-xl font-semibold text-sm text-slate-700 outline-none focus:border-blue-500">
+                    <datalist id="actionsList">
+                        <?php foreach ($all_actions as $act): ?>
+                            <option value="<?= htmlspecialchars($act) ?>"></option>
+                        <?php endforeach; ?>
+                    </datalist>
+                </div>
+            </div>
 
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
                 <div>
                     <label class="block text-[11px] font-black text-slate-500 uppercase tracking-widest mb-1.5">User</label>
                     <input type="text" name="user" value="<?= htmlspecialchars($filter_user) ?>" list="usersList" placeholder="Search user..." autocomplete="off" class="w-full h-11 bg-slate-50 border border-slate-200 px-3.5 rounded-xl font-semibold text-sm text-slate-700 outline-none focus:border-blue-500">
@@ -204,24 +237,13 @@ $showing_end = $total_logs > 0 ? min($offset + count($logs), $total_logs) : 0;
                         <option value="System / Unknown"></option>
                     </datalist>
                 </div>
-
                 <div>
-                    <label class="block text-[11px] font-black text-slate-500 uppercase tracking-widest mb-1.5">Action</label>
-                    <input type="text" name="action" value="<?= htmlspecialchars($filter_action) ?>" list="actionsList" placeholder="Search action..." autocomplete="off" class="w-full h-11 bg-slate-50 border border-slate-200 px-3.5 rounded-xl font-semibold text-sm text-slate-700 outline-none focus:border-blue-500">
-                    <datalist id="actionsList">
-                        <?php foreach ($all_actions as $act): ?>
-                            <option value="<?= htmlspecialchars($act) ?>"></option>
-                        <?php endforeach; ?>
-                    </datalist>
-                </div>
-
-                <div>
-                    <label class="block text-[11px] font-black text-slate-500 uppercase tracking-widest mb-1.5">Month</label>
-                    <input type="month" name="month" value="<?= htmlspecialchars($filter_month) ?>" onchange="this.form.submit()" class="w-full h-11 bg-slate-50 border border-slate-200 px-3 rounded-xl font-bold text-sm text-slate-700 outline-none focus:border-blue-500 cursor-pointer">
+                    <label class="block text-[11px] font-black text-slate-500 uppercase tracking-widest mb-1.5">From Date</label>
+                    <input type="date" name="date_from" value="<?= htmlspecialchars($filter_date_from) ?>" class="w-full h-11 bg-slate-50 border border-slate-200 px-3 rounded-xl font-bold text-sm text-slate-700 outline-none focus:border-blue-500 cursor-pointer">
                 </div>
                 <div>
-                    <label class="block text-[11px] font-black text-slate-500 uppercase tracking-widest mb-1.5">Specific Date</label>
-                    <input type="date" name="date" value="<?= htmlspecialchars($filter_date) ?>" onchange="this.form.submit()" class="w-full h-11 bg-slate-50 border border-slate-200 px-3 rounded-xl font-bold text-sm text-slate-700 outline-none focus:border-blue-500 cursor-pointer">
+                    <label class="block text-[11px] font-black text-slate-500 uppercase tracking-widest mb-1.5">To Date</label>
+                    <input type="date" name="date_to" value="<?= htmlspecialchars($filter_date_to) ?>" class="w-full h-11 bg-slate-50 border border-slate-200 px-3 rounded-xl font-bold text-sm text-slate-700 outline-none focus:border-blue-500 cursor-pointer">
                 </div>
                 <div>
                     <label class="block text-[11px] font-black text-slate-500 uppercase tracking-widest mb-1.5">Start Time</label>
@@ -232,10 +254,21 @@ $showing_end = $total_logs > 0 ? min($offset + count($logs), $total_logs) : 0;
                     <input type="time" name="time_end" value="<?= htmlspecialchars($filter_time_end) ?>" class="w-full h-11 bg-slate-50 border border-slate-200 px-3 rounded-xl font-bold text-sm text-slate-700 outline-none focus:border-blue-500 cursor-pointer">
                 </div>
             </div>
+
             <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100">
-                <p class="text-xs font-bold text-slate-500">
-                    <?= number_format($total_logs) ?> matching log<?= $total_logs === 1 ? '' : 's' ?>
-                </p>
+                <div class="flex flex-wrap items-center gap-2">
+                    <p class="text-xs font-bold text-slate-500 mr-2">
+                        <?= number_format($total_logs) ?> matching log<?= $total_logs === 1 ? '' : 's' ?>
+                    </p>
+                    <?php
+                        $today_str = date('Y-m-d');
+                        $last7_str = date('Y-m-d', strtotime('-6 days'));
+                        $last30_str = date('Y-m-d', strtotime('-29 days'));
+                    ?>
+                    <a href="<?= htmlspecialchars($page_url(['date_from' => $today_str, 'date_to' => $today_str, 'date' => '', 'month' => '', 'page' => 1])) ?>" class="px-3 py-1 rounded-lg bg-slate-100 hover:bg-blue-600 hover:text-white text-[11px] font-black text-slate-600 uppercase tracking-wider transition-all">Today</a>
+                    <a href="<?= htmlspecialchars($page_url(['date_from' => $last7_str, 'date_to' => $today_str, 'date' => '', 'month' => '', 'page' => 1])) ?>" class="px-3 py-1 rounded-lg bg-slate-100 hover:bg-blue-600 hover:text-white text-[11px] font-black text-slate-600 uppercase tracking-wider transition-all">Last 7 Days</a>
+                    <a href="<?= htmlspecialchars($page_url(['date_from' => $last30_str, 'date_to' => $today_str, 'date' => '', 'month' => '', 'page' => 1])) ?>" class="px-3 py-1 rounded-lg bg-slate-100 hover:bg-blue-600 hover:text-white text-[11px] font-black text-slate-600 uppercase tracking-wider transition-all">Last 30 Days</a>
+                </div>
                 <div class="flex items-center gap-2">
                     <a href="logs.php" class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-5 py-2.5 rounded-xl font-black text-xs uppercase tracking-widest transition-all">Reset</a>
                     <button type="submit" class="bg-slate-900 hover:bg-blue-600 text-white px-6 py-2.5 rounded-xl font-black text-xs uppercase tracking-widest transition-all shadow-sm">Apply Filters</button>
