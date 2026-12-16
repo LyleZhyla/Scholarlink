@@ -147,20 +147,21 @@ if (!function_exists('readIdText')) {
     }
 
     // Finds which program in the `program` table is printed on the ID.
-    // Matches the program's core name (e.g. "Information Technology") or its acronym in
-    // parentheses (e.g. "BSIT"); the longest core-name match wins. Returns null if none match.
+    // Matches the program's full core name (including major when present) or its acronym in
+    // parentheses (e.g. "BSIT", "BSESS", "BSBA-FM"); the longest match wins. If an ID only prints
+    // the base degree/acronym without a major (e.g. "BSBA" or "BSEd"), falls back cleanly to it.
     function matchProgramFromText(PDO $pdo, string $extracted_text): ?array {
         $text = ' ' . strtoupper(preg_replace('/[^A-Za-z0-9]+/', ' ', $extracted_text)) . ' ';
-        $programs = $pdo->query("SELECT ProgramID, ProgramName FROM program")->fetchAll(PDO::FETCH_ASSOC);
+        $programs = $pdo->query("SELECT ProgramID, ProgramName FROM program ORDER BY ProgramID ASC")->fetchAll(PDO::FETCH_ASSOC);
 
+        // 1. Exact/longest core-name match (e.g. "INFORMATION TECHNOLOGY", "BUSINESS ADMINISTRATION MAJOR IN FINANCIAL MANAGEMENT")
         $best = null;
         $best_len = 0;
         foreach ($programs as $prog) {
             $name = $prog['ProgramName'];
 
-            // "BS Information Technology (BSIT)" -> core "INFORMATION TECHNOLOGY"
             $core = preg_replace('/\(.*?\)/', '', $name);
-            $core = preg_replace('/^\s*(BS|AB|Bachelor\s+of|Doctor\s+of)\s+/i', '', $core);
+            $core = preg_replace('/^\s*(?:BS|BA|AB|Bachelor\s+of\s+(?:Science|Arts)\s+in|Bachelor\s+of|Doctor\s+of)\s+/i', '', $core);
             $core = strtoupper(trim(preg_replace('/[^A-Za-z0-9]+/', ' ', $core)));
 
             if ($core !== '' && strpos($text, ' ' . $core . ' ') !== false && strlen($core) > $best_len) {
@@ -170,11 +171,59 @@ if (!function_exists('readIdText')) {
         }
         if ($best) return $best;
 
-        // Fallback: acronym such as BSIT, DVM, BEEd
+        // 2. Full acronym match including major suffix (e.g. "BSIT", "BSESS", "BSBA-FM" -> "BSBA FM", "BSED-MATH" -> "BSED MATH")
+        $best = null;
+        $best_len = 0;
         foreach ($programs as $prog) {
-            if (preg_match('/\(([A-Za-z]{2,8})\)/', $prog['ProgramName'], $m)
-                && strpos($text, ' ' . strtoupper($m[1]) . ' ') !== false) {
-                return $prog;
+            if (preg_match('/\(([A-Za-z][A-Za-z0-9\-]{1,20})\)/', $prog['ProgramName'], $m)) {
+                $acr = strtoupper(trim(preg_replace('/[^A-Za-z0-9]+/', ' ', $m[1])));
+                if ($acr !== '' && strpos($text, ' ' . $acr . ' ') !== false && strlen($acr) > $best_len) {
+                    $best = $prog;
+                    $best_len = strlen($acr);
+                }
+            }
+        }
+        if ($best) return $best;
+
+        // 2b. Base degree/acronym + major keyword match (e.g. "BSEd Major in Mathematics", "BTLEd - Agri-Fishery Arts", "BSBA Financial Management")
+        $best = null;
+        $best_len = 0;
+        foreach ($programs as $prog) {
+            $name = $prog['ProgramName'];
+            if (preg_match('/^(.*?)\s+major\s+in\s+([^(]+?)(?:\s*\(([^)]+)\))?$/i', $name, $m)) {
+                $baseName = preg_replace('/^\s*(?:BS|BA|AB|Bachelor\s+of\s+(?:Science|Arts)\s+in|Bachelor\s+of|Doctor\s+of)\s+/i', '', $m[1]);
+                $baseCore = strtoupper(trim(preg_replace('/[^A-Za-z0-9]+/', ' ', $baseName)));
+                $majorCore = strtoupper(trim(preg_replace('/[^A-Za-z0-9]+/', ' ', $m[2])));
+                $baseAcr = '';
+                if (!empty($m[3]) && preg_match('/^([A-Za-z]{2,10})-/', trim($m[3]), $am)) {
+                    $baseAcr = strtoupper($am[1]);
+                }
+                $hasBase = ($baseCore !== '' && strpos($text, ' ' . $baseCore . ' ') !== false)
+                        || ($baseAcr !== '' && strpos($text, ' ' . $baseAcr . ' ') !== false);
+                if ($hasBase && $majorCore !== '' && strpos($text, ' ' . $majorCore . ' ') !== false && strlen($majorCore) > $best_len) {
+                    $best = $prog;
+                    $best_len = strlen($majorCore);
+                }
+            }
+        }
+        if ($best) return $best;
+
+        // 3. Base degree or base acronym fallback when an ID omits the major (e.g. "BSBA" or "Bachelor of Secondary Education")
+        foreach ($programs as $prog) {
+            $name = $prog['ProgramName'];
+            if (stripos($name, ' major in ') !== false) {
+                $base = preg_replace('/\s+major\s+in\s+.*$/i', '', $name);
+                $base = preg_replace('/^\s*(?:BS|BA|AB|Bachelor\s+of\s+(?:Science|Arts)\s+in|Bachelor\s+of|Doctor\s+of)\s+/i', '', $base);
+                $base = strtoupper(trim(preg_replace('/[^A-Za-z0-9]+/', ' ', $base)));
+                if ($base !== '' && strpos($text, ' ' . $base . ' ') !== false) {
+                    return $prog;
+                }
+            }
+            if (preg_match('/\(([A-Za-z]{2,10})-[A-Za-z0-9]+\)/', $name, $m)) {
+                $baseAcr = strtoupper($m[1]);
+                if (strpos($text, ' ' . $baseAcr . ' ') !== false) {
+                    return $prog;
+                }
             }
         }
 

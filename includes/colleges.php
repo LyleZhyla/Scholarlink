@@ -16,11 +16,11 @@ function collegeCodeForProgram(?string $programName): string {
     if ($name === '') return 'OTHER';
 
     if (preg_match('/veterinary|\bdvm\b/', $name)) return 'CVM';
-    if (preg_match('/engineering|information technology|\bbsit\b|computer|geodetic|biosystems/', $name)) return 'CET';
-    if (preg_match('/education|\bbeed\b|\bbsed\b|\bbeced\b|\bbtled\b|teaching/', $name)) return 'CEd';
-    if (preg_match('/business|entrepreneur|agribusiness|tourism|hospitality|account/', $name)) return 'CBM';
-    if (preg_match('/agriculture|animal science|\bbas\b|forestry|food tech|fisheries/', $name)) return 'CAF';
-    if (preg_match('/economics|psychology|communication|\barts\b|biology|math|political science|social science/', $name)) return 'CAS';
+    if (preg_match('/engineering|information technology|\bbsit\b|\bbsabe\b|\bbsge\b|computer|geodetic|biosystems/', $name)) return 'CET';
+    if (preg_match('/education|\bbeed\b|\bbsed\b|\bbeced\b|\bbtled\b|\bbsess\b|exercise|sports|teaching/', $name)) return 'CEd';
+    if (preg_match('/business|entrepreneur|agribusiness|tourism|hospitality|account|\bbsba\b|\bbsm\b|\bbstm\b/', $name)) return 'CBM';
+    if (preg_match('/agriculture|animal science|\bbas\b|\bbsa\b|\bbsf\b|\bbsft\b|forestry|food tech|fisheries/', $name)) return 'CAF';
+    if (preg_match('/economics|psychology|communication|\barts\b|\bbaecon\b|\bbspsych\b|\bbsdc\b|biology|math|political science|social science/', $name)) return 'CAS';
     return 'OTHER';
 }
 
