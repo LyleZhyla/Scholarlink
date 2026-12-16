@@ -17,24 +17,24 @@ INSERT INTO `program` (`ProgramID`, `ProgramName`) VALUES
     (5,  'Bachelor of Arts in Economics (BAEcon)'),
     (6,  'Bachelor of Science in Psychology (BSPsych)'),
     (7,  'Bachelor of Science in Development Communication (BSDC)'),
-    (8,  'Bachelor of Science in Business Administration major in Human Resource Management (BSBA-HRM)'),
+    (8,  'Bachelor of Science in Business Administration Major in Human Resource Management (BSBA-HRM)'),
     (9,  'Bachelor of Science in Entrepreneurship (BSEntrep)'),
     (10, 'Bachelor of Science in Agribusiness (BSAgrib)'),
     (11, 'Bachelor of Science in Tourism Management (BSTM)'),
     (12, 'Bachelor of Elementary Education (BEEd)'),
-    (13, 'Bachelor of Secondary Education major in Science (BSEd-Science)'),
+    (13, 'Bachelor of Secondary Education Major in Science (BSEd-Science)'),
     (14, 'Bachelor of Early Childhood Education (BECEd)'),
-    (15, 'Bachelor of Technology and Livelihood Education major in Home Economics (BTLEd-HE)'),
+    (15, 'Bachelor of Technology and Livelihood Education Major in Home Economics (BTLEd-HE)'),
     (16, 'Bachelor of Science in Agricultural and Biosystems Engineering (BSABE)'),
     (17, 'Bachelor of Science in Geodetic Engineering (BSGE)'),
     (18, 'Bachelor of Science in Information Technology (BSIT)'),
     (19, 'Doctor of Veterinary Medicine (DVM)'),
     (20, 'Bachelor of Science in Exercise and Sports Sciences (BSESS)'),
-    (21, 'Bachelor of Science in Business Administration major in Financial Management (BSBA-FM)'),
-    (22, 'Bachelor of Science in Business Administration major in Marketing Management (BSBA-MM)'),
-    (23, 'Bachelor of Secondary Education major in Mathematics (BSEd-Math)'),
-    (24, 'Bachelor of Technology and Livelihood Education major in Information Communication and Technology (BTLEd-ICT)'),
-    (25, 'Bachelor of Technology and Livelihood Education major in Agri-Fishery Arts (BTLEd-AFA)')
+    (21, 'Bachelor of Science in Business Administration Major in Financial Management (BSBA-FM)'),
+    (22, 'Bachelor of Science in Business Administration Major in Marketing Management (BSBA-MM)'),
+    (23, 'Bachelor of Secondary Education Major in Mathematics (BSEd-Math)'),
+    (24, 'Bachelor of Technology and Livelihood Education Major in Information Communication and Technology (BTLEd-ICT)'),
+    (25, 'Bachelor of Technology and Livelihood Education Major in Agri-Fishery Arts (BTLEd-AFA)')
 ON DUPLICATE KEY UPDATE `ProgramName` = VALUES(`ProgramName`);
 
 -- Keep cached users.Major synchronized with the official program title
