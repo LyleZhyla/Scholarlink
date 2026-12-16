@@ -83,7 +83,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (empty($user['Email']) || !startTwoFactor($pdo, $user, $portal_label)) {
                     unset($_SESSION['pending_2fa']);
                     logAudit($pdo, $user['UserID'], 'Login Failed', 'Two-factor code could not be emailed to ' . $user['Username']);
-                    $_SESSION['error'] = "We couldn't send your login code. Check that your account has a working email address, or contact the Super Admin.";
+                    $_SESSION['error'] = "We couldn't send your login code. Check your internet connection and that your account has a working email address, or contact the Super Admin.";
                     header("Location: " . $error_redirect);
                     exit();
                 }

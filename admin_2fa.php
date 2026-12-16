@@ -32,6 +32,15 @@ $fail = function (string $message, bool $restart = false) use ($pdo, $user, $nam
     exit();
 };
 
+// Guard against backwards system-clock jumps (e.g. NTP sync after boot) that would otherwise
+// leave expires hours in the future and time() - sent_at negative (blocking resends).
+$now = time();
+if (($pending['sent_at'] ?? 0) > $now) {
+    $pending['sent_at'] = $now - 30;
+    $pending['expires'] = min((int) ($pending['expires'] ?? $now), $now + TWO_FA_CODE_LIFETIME);
+    $_SESSION['pending_2fa'] = $pending;
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $do = $_POST['do'] ?? 'verify';
 
@@ -41,9 +50,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($do === 'resend') {
-        if (time() - ($pending['sent_at'] ?? 0) < 30) $fail('Please wait a few seconds before asking for another code.');
+        $elapsed = time() - (int) ($pending['sent_at'] ?? 0);
+        if ($elapsed >= 0 && $elapsed < 30) {
+            $wait = 30 - $elapsed;
+            $fail("Please wait {$wait} second" . ($wait === 1 ? '' : 's') . " before asking for another code.");
+        }
         $attempts = $pending['attempts'];
-        if (!startTwoFactor($pdo, $user, $pending['portal'])) $fail("We couldn't send a new code. Try again in a moment.");
+        if (!startTwoFactor($pdo, $user, $pending['portal'])) $fail("We couldn't send a new code. Check your internet connection and try again.");
         $_SESSION['pending_2fa']['attempts'] = $attempts;   // a new code doesn't reset wrong guesses
         logAudit($pdo, $user['UserID'], '2FA Code Sent', "New login code emailed to " . maskEmail($user['Email']));
         $_SESSION['success'] = 'A new code was sent to your email.';
@@ -76,7 +89,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     exit();
 }
 
-$seconds_left = max(0, $pending['expires'] - time());
+$seconds_left = min(TWO_FA_CODE_LIFETIME, max(0, (int) $pending['expires'] - time()));
 ?>
 <!DOCTYPE html>
 <html lang="en">

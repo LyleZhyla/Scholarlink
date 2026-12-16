@@ -46,11 +46,16 @@ function configureMailer(PHPMailer $mail, string $from_name): void {
     $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
     $mail->Port       = $cfg['port'];
     $mail->CharSet    = 'UTF-8';
+    $mail->Timeout    = 15;
+
+    // Prefer IPv4 socket binding so Linux hosts without an IPv6 route don't fail with errno 101 (Network is unreachable)
+    $smtpOptions = ['socket' => ['bindto' => '0:0']];
 
     // ✨ FIX FOR LOCALHOST: XAMPP on Windows has no CA bundle, so certificate checks are skipped there only
     if ($cfg['allow_self_signed']) {
-        $mail->SMTPOptions = ['ssl' => ['verify_peer' => false, 'verify_peer_name' => false, 'allow_self_signed' => true]];
+        $smtpOptions['ssl'] = ['verify_peer' => false, 'verify_peer_name' => false, 'allow_self_signed' => true];
     }
+    $mail->SMTPOptions = $smtpOptions;
 
     // $from_name is kept for callers, but every email goes out under the single configured name
     $mail->setFrom($cfg['from'], $cfg['from_name']);
