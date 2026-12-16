@@ -23,6 +23,7 @@ try {
     <title>Student Login - ScholarLink</title>
     <?php require_once __DIR__ . '/includes/theme.php'; themeHead(); ?>
     <link rel="stylesheet" href="assets/css/tailwind.min.css">
+    <link rel="stylesheet" href="assets/css/smart_select.css?v=<?= @filemtime(__DIR__ . '/assets/css/smart_select.css') ?: '1' ?>">
     <link href="assets/lib/fonts/fonts.css" rel="stylesheet">
     <style>
         body { font-family: 'Inter', sans-serif; }
@@ -1623,6 +1624,7 @@ try {
         }
     </script>
 <?php include 'includes/chatbot.php'; ?>
+    <script src="assets/js/smart_select.js?v=<?= @filemtime(__DIR__ . '/assets/js/smart_select.js') ?: '1' ?>" defer></script>
     <?php themeToggle('corner'); ?>
 </body>
 </html>

@@ -170,15 +170,11 @@
         if (select.multiple) return false;
         if (select.size && select.size > 1) return false;
         if (select.hasAttribute('data-no-smart-select')) return false;
-        if (select.classList.contains('dataTable-selector')) return false;
         if (select.closest('template')) return false;
-
-        if (select.hasAttribute('data-smart-select')) return true;
-        if (select.querySelector('optgroup')) return true;
-        return select.options.length >= 6;
+        return true;
     }
 
-    function copyLayoutClasses(select, wrap) {
+    function copyLayoutClasses(select, wrap, measuredWidth) {
         const cls = Array.from(select.classList || []);
         const layoutPatterns = [
             /^(?:(?:sm|md|lg|xl|2xl):)?w-/,
@@ -191,21 +187,30 @@
             /^(?:(?:sm|md|lg|xl|2xl):)?self-/,
             /^m[trblxy]?-/
         ];
+        let hasExplicitWidth = false;
         cls.forEach(c => {
-            if (layoutPatterns.some(re => re.test(c))) wrap.classList.add(c);
+            if (layoutPatterns.some(re => re.test(c))) {
+                wrap.classList.add(c);
+                if (/(?:^|:)(?:w-|flex-1|grow)/.test(c)) hasExplicitWidth = true;
+            }
         });
         // Full-width fallback for standalone block selects like .field-input
-        if (cls.includes('field-input') || (!cls.some(c => /(?:^|:)w-/.test(c)) && select.style.width === '100%')) {
+        if (cls.includes('field-input') || (!hasExplicitWidth && select.style.width === '100%')) {
             wrap.style.width = '100%';
+        } else if (!hasExplicitWidth) {
+            // Preserve natural compact width for inline selects (e.g. 5/10/20/All, Status, Year)
+            const natural = measuredWidth > 0 ? Math.ceil(measuredWidth) + 22 : 120;
+            wrap.style.width = Math.max(82, Math.min(natural, 320)) + 'px';
         }
     }
 
     function createSmartSelect(select) {
         const computed = window.getComputedStyle(select);
+        const measuredRect = select.getBoundingClientRect();
 
         const wrap = document.createElement('div');
         wrap.className = 'ss-wrap';
-        copyLayoutClasses(select, wrap);
+        copyLayoutClasses(select, wrap, measuredRect.width || parseFloat(computed.width) || 0);
 
         const control = document.createElement('div');
         control.className = 'ss-control';
@@ -387,9 +392,9 @@
             const rect = control.getBoundingClientRect();
             const vw = window.innerWidth;
             const vh = window.innerHeight;
-            const minWidth = Math.min(vw - 16, Math.max(rect.width, 280));
-            const maxWidth = Math.min(vw - 16, Math.max(rect.width, 460));
-            const width = Math.min(maxWidth, minWidth);
+            const longest = items.reduce((m, i) => Math.max(m, i.label.length), 0);
+            const desiredMin = longest <= 14 ? 150 : (longest <= 28 ? 220 : 300);
+            const width = Math.min(vw - 16, Math.max(rect.width, desiredMin));
 
             let left = rect.left;
             if (left + width > vw - 8) left = Math.max(8, vw - width - 8);
@@ -426,6 +431,8 @@
                 scored.sort((a, b) => (b.score - a.score) || (a.item.order - b.item.order));
                 filtered = scored.map(s => s.item);
             }
+
+            hintEl.style.display = (!q && items.length <= 5) ? 'none' : '';
 
             if (q) {
                 activeIdx = filtered.findIndex(i => !i.disabled);
@@ -670,11 +677,19 @@
             }
         });
 
-        // Stay synchronized when native select changes programmatically
+        // Stay synchronized when native select changes programmatically or form resets
         select.addEventListener('change', () => {
             readOptions();
             syncDisplay();
         });
+        if (select.form) {
+            select.form.addEventListener('reset', () => {
+                setTimeout(() => {
+                    readOptions();
+                    syncDisplay();
+                }, 0);
+            });
+        }
 
         // Intercept programmatic `select.value = ...` and `select.selectedIndex = ...`
         Object.defineProperty(select, 'value', {
