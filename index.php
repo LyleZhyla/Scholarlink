@@ -238,6 +238,7 @@ if ($is_logged_in) {
     <link rel="apple-touch-icon" href="assets/img/tau_logo.png">
     
     <link href="assets/lib/fonts/fonts.css" rel="stylesheet">
+    <link rel="stylesheet" href="assets/css/smart_select.css?v=<?= @filemtime(__DIR__ . '/assets/css/smart_select.css') ?: '1' ?>">
     <link rel="stylesheet" href="assets/lib/fontawesome/css/all.min.css">
     <link rel="stylesheet" href="assets/css/tailwind.min.css">
     
@@ -316,7 +317,7 @@ if ($is_logged_in) {
         .search-command-center { margin: 18px auto 18px; background: #fff; border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--shadow-md); padding: 12px; }
         .search-grid { display: grid; grid-template-columns: 1.6fr 1fr 1.25fr 0.95fr 0.75fr 0.75fr auto; gap: 8px; }
         .field { position: relative; display: flex; align-items: center; width: 100%; }
-        .field > i { position: absolute; left: 14px; color: var(--green); font-size: 0.85rem; pointer-events: none; }
+        .field > i { position: absolute; left: 14px; color: var(--green); font-size: 0.85rem; pointer-events: none; z-index: 4; }
         .field.gold > i { color: var(--gold); }
         .field-input {
             width: 100%; min-height: 46px; padding: 10px 12px 10px 38px; border-radius: 12px; outline: none;
@@ -1536,10 +1537,13 @@ if ($is_logged_in) {
             else runSmartMatch();
             // Changing a filter by hand: the banner offers the profile matches again
             ['searchInput', 'matchCategory', 'matchProgram', 'matchYear', 'matchGwa', 'matchUnits'].forEach(id => {
-                document.getElementById(id)?.addEventListener('input', e => { if (e.isTrusted && myMatchesOn) { myMatchesOn = false; paintMyMatches(); } });
+                const el = document.getElementById(id);
+                if (!el) return;
+                el.addEventListener('input', e => { if ((e.isTrusted || el.classList.contains('ss-native-hidden')) && myMatchesOn) { myMatchesOn = false; paintMyMatches(); } });
             });
         });
     </script>
+    <script src="assets/js/smart_select.js?v=<?= @filemtime(__DIR__ . '/assets/js/smart_select.js') ?: '1' ?>" defer></script>
     <?php include 'includes/chatbot.php'; ?>
 </body>
 </html>

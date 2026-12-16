@@ -145,5 +145,6 @@ if ($flash): ?>
     })();
 </script>
 <?php endif; ?>
+<script src="../assets/js/smart_select.js?v=<?= @filemtime(__DIR__ . '/../assets/js/smart_select.js') ?: '1' ?>" defer></script>
 </body>
 </html>
